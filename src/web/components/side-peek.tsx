@@ -229,9 +229,10 @@ export function SidePeek({
   }
 
   return (
+    // 幅が狭いと一覧と並べる余裕がないので、全面に重ねて出す
     <div
       key={targetKey}
-      className="flex h-full w-[480px] flex-shrink-0 flex-col border-l border-border bg-background"
+      className="fixed inset-0 z-40 flex flex-col bg-background xl:static xl:z-auto xl:h-full xl:w-[480px] xl:flex-shrink-0 xl:border-l xl:border-border"
       style={{ animation: "side-peek-slide-in 160ms ease-out" }}
     >
       <div className="flex flex-shrink-0 items-center justify-between border-b border-border px-5 py-4">
