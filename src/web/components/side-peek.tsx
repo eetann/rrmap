@@ -235,7 +235,7 @@ export function SidePeek({
       className="fixed inset-0 z-40 flex flex-col bg-background xl:static xl:z-auto xl:h-full xl:w-[480px] xl:flex-shrink-0 xl:border-l xl:border-border"
       style={{ animation: "side-peek-slide-in 160ms ease-out" }}
     >
-      <div className="flex flex-shrink-0 items-center justify-between border-b border-border px-5 py-4">
+      <div className="flex flex-shrink-0 items-center justify-between border-b border-border px-4 py-3 xl:px-5 xl:py-4">
         <div className="flex items-center gap-1">
           <span className="text-xs text-muted-foreground tabular-nums">{idLabel}</span>
           <CopyIdButton id={idLabel} />
@@ -294,7 +294,7 @@ export function SidePeek({
         </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex flex-shrink-0 flex-col gap-4.5 px-6 pt-5.5 pb-4">
+        <div className="flex flex-shrink-0 flex-col gap-4.5 px-4 pt-4 pb-4 xl:px-6 xl:pt-5.5">
           <textarea
             ref={titleRef}
             rows={1}
@@ -430,7 +430,7 @@ export function SidePeek({
           <div className="h-px bg-border" />
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pt-4 pb-5.5">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4 pb-4 xl:px-6 xl:pb-5.5">
           {isBuiltinMilestone ? (
             <p className="text-[13px] leading-relaxed text-muted-foreground">
               {
@@ -487,7 +487,7 @@ export function SidePeek({
         </div>
 
         {relatedList && (
-          <div className="max-h-[50%] flex-none overflow-y-auto border-t border-border px-6 pb-4">
+          <div className="max-h-[50%] flex-none overflow-y-auto border-t border-border px-4 pb-4 xl:px-6">
             <RelatedTaskList
               label={relatedList.label}
               tasks={relatedList.tasks}

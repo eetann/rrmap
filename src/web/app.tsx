@@ -308,7 +308,7 @@ export function App() {
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* 一覧をスクロールしても使えるよう、検索と見出しはスクロール領域の外に置く */}
-        <div className="flex flex-shrink-0 items-center justify-between px-14 pt-11 pb-5">
+        <div className="flex flex-shrink-0 items-center justify-between px-5 pt-6 pb-4 xl:px-14 xl:pt-11 xl:pb-5">
           <div className="flex min-w-0 items-center gap-3">
             {/* 開いているときの閉じるボタンはサイドバー側にあるので、ここは開くためだけに出す */}
             {sidebarCollapsed && (
@@ -340,7 +340,7 @@ export function App() {
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-14 pt-3 pb-16">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-3 pb-10 xl:px-14 xl:pb-16">
           {route.view === "all" ? (
             <AllTasksList tasks={filteredTasks} milestones={milestones} onOpenTask={openTask} />
           ) : (
