@@ -16,6 +16,7 @@ import {
 } from "../../milestone";
 import { isHideableTaskStatus, type Task, type TaskStatus } from "../../task";
 import { Combobox, type ComboboxOption } from "./combobox";
+import { ConfirmDialog } from "./confirm-dialog";
 import { CopyIdButton } from "./copy-id-button";
 import { ArchiveIcon, ArrowUpRightIcon, EyeIcon, EyeOffIcon, TrashIcon, XIcon } from "./icons";
 
@@ -69,6 +70,7 @@ export function SidePeek({
   const isBuiltinMilestone =
     target.type === "milestone" && isArchiveMilestoneId(target.milestone.id);
   const [isEditingBody, setIsEditingBody] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const isComposingTitleRef = useRef(false);
   const isComposingBodyRef = useRef(false);
   const isTitleFocusedRef = useRef(false);
@@ -269,20 +271,23 @@ export function SidePeek({
           {target.type === "task" && (
             <button
               type="button"
-              onClick={() => {
-                if (
-                  window.confirm(
-                    `「${target.task.title}」を削除しますか？この操作は取り消せません。`,
-                  )
-                ) {
-                  onTaskDelete(target.task.id);
-                }
-              }}
+              onClick={() => setDeleteConfirmOpen(true)}
               title="タスクを削除"
               className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
             >
               <TrashIcon />
             </button>
+          )}
+          {target.type === "task" && (
+            <ConfirmDialog
+              open={deleteConfirmOpen}
+              onOpenChange={setDeleteConfirmOpen}
+              title={`「${target.task.title}」を削除しますか？`}
+              description="この操作は取り消せません。"
+              confirmLabel="削除"
+              destructive
+              onConfirm={() => onTaskDelete(target.task.id)}
+            />
           )}
           <button
             type="button"
