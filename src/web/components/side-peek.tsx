@@ -15,6 +15,7 @@ import {
   type MilestoneStatus,
 } from "../../milestone";
 import { isHideableTaskStatus, type Task, type TaskStatus } from "../../task";
+import { clampRelatedHeight, useRelatedListHeight } from "../lib/related-list-height";
 import { Combobox, type ComboboxOption } from "./combobox";
 import { ConfirmDialog } from "./confirm-dialog";
 import { CopyIdButton } from "./copy-id-button";
@@ -25,6 +26,8 @@ const BODY_PLACEHOLDER = "メモを書く（方針・意思決定など）";
 const NO_MILESTONE = "__none__";
 // 親タスクなし(null)をComboboxの値として扱うための番兵。IDは TASK-xxxx 形式なので衝突しない
 const NO_PARENT = "__no_parent__";
+// キーボードで一覧の高さを変えるときの1回あたりの量
+const RESIZE_KEY_STEP = 24;
 
 export type SidePeekTarget =
   | { type: "task"; task: Task }
@@ -75,6 +78,9 @@ export function SidePeek({
   const isComposingBodyRef = useRef(false);
   const isTitleFocusedRef = useRef(false);
   const isBodyFocusedRef = useRef(false);
+  const bodyAreaRef = useRef<HTMLDivElement>(null);
+  const relatedListRef = useRef<HTMLDivElement>(null);
+  const { height: relatedHeight, setHeight: setRelatedHeight } = useRelatedListHeight();
 
   useEffect(() => {
     // 編集できないタイトルを選択状態にすると書き換えられそうに見えてしまう
@@ -220,6 +226,62 @@ export function SidePeek({
       }
       onMilestoneChange(target.milestone.id, { status: value as MilestoneStatus });
     }
+  };
+
+  // 本文と一覧で分け合える高さ。区切り線の分は誤差として無視する
+  const getAvailableHeight = () => {
+    const bodyArea = bodyAreaRef.current;
+    const list = relatedListRef.current;
+    if (!bodyArea || !list) {
+      return 0;
+    }
+    return list.getBoundingClientRect().bottom - bodyArea.getBoundingClientRect().top;
+  };
+
+  const handleResizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const list = relatedListRef.current;
+    if (!list || e.button !== 0) {
+      return;
+    }
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const startY = e.clientY;
+    const startHeight = list.getBoundingClientRect().height;
+    const available = getAvailableHeight();
+    let latest = clampRelatedHeight(startHeight, available);
+    const handleMove = (ev: PointerEvent) => {
+      // 区切り線を上へ動かすほど一覧が高くなる
+      latest = clampRelatedHeight(startHeight - (ev.clientY - startY), available);
+      setRelatedHeight(latest, false);
+    };
+    const handleUp = () => {
+      handle.removeEventListener("pointermove", handleMove);
+      handle.removeEventListener("pointerup", handleUp);
+      handle.removeEventListener("pointercancel", handleUp);
+      setRelatedHeight(latest);
+    };
+    handle.addEventListener("pointermove", handleMove);
+    handle.addEventListener("pointerup", handleUp);
+    handle.addEventListener("pointercancel", handleUp);
+  };
+
+  const handleResizeKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const list = relatedListRef.current;
+    if (!list) {
+      return;
+    }
+    let delta = 0;
+    if (e.key === "ArrowUp") {
+      delta = RESIZE_KEY_STEP;
+    } else if (e.key === "ArrowDown") {
+      delta = -RESIZE_KEY_STEP;
+    } else {
+      return;
+    }
+    e.preventDefault();
+    const current = list.getBoundingClientRect().height;
+    setRelatedHeight(clampRelatedHeight(current + delta, getAvailableHeight()));
   };
 
   // 本文が長くても押し下げられないよう、関連タスクは本文とは別のスクロール領域へ分ける
@@ -435,7 +497,10 @@ export function SidePeek({
           <div className="h-px bg-border" />
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4 pb-4 xl:px-6 xl:pb-5.5">
+        <div
+          ref={bodyAreaRef}
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4 pb-4 xl:px-6 xl:pb-5.5"
+        >
           {isBuiltinMilestone ? (
             <p className="text-[13px] leading-relaxed text-muted-foreground">
               {
@@ -492,13 +557,39 @@ export function SidePeek({
         </div>
 
         {relatedList && (
-          <div className="max-h-[50%] flex-none overflow-y-auto border-t border-border px-4 pb-4 xl:px-6">
-            <RelatedTaskList
-              label={relatedList.label}
-              tasks={relatedList.tasks}
-              onOpenTask={onOpenTask}
-            />
-          </div>
+          <>
+            {/* ドラッグで一覧の高さを変える。ダブルクリックで既定の高さに戻す */}
+            <div
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label="一覧の高さを調整"
+              tabIndex={0}
+              onPointerDown={handleResizePointerDown}
+              onKeyDown={handleResizeKeyDown}
+              onDoubleClick={() => setRelatedHeight(null)}
+              title="ドラッグで高さを調整（ダブルクリックで元に戻す）"
+              className="group relative h-px flex-none cursor-row-resize touch-none bg-border outline-none"
+            >
+              {/* 1pxの線だけだと掴みにくいので、上下に当たり判定を広げる */}
+              <div className="absolute inset-x-0 -top-1.5 -bottom-1.5" />
+              <div className="pointer-events-none absolute inset-x-0 -top-px -bottom-px bg-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 group-active:opacity-100" />
+            </div>
+            <div
+              ref={relatedListRef}
+              // 未調整のときは本文を広く見せるため、一覧は控えめな高さに留める
+              className={`flex-none overflow-y-auto px-4 pb-4 xl:px-6 ${relatedHeight === null ? "max-h-[30%]" : ""}`}
+              // 調整後に画面が縮んでも本文が潰れないよう、割合の上限もかけておく
+              style={
+                relatedHeight === null ? undefined : { height: relatedHeight, maxHeight: "70%" }
+              }
+            >
+              <RelatedTaskList
+                label={relatedList.label}
+                tasks={relatedList.tasks}
+                onOpenTask={onOpenTask}
+              />
+            </div>
+          </>
         )}
       </div>
     </div>
