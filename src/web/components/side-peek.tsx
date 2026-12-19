@@ -1,7 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkBreaks from "remark-breaks";
-import remarkGfm from "remark-gfm";
 import {
   MILESTONE_STATUS_META,
   MILESTONE_STATUS_OPTIONS,
@@ -16,6 +13,7 @@ import {
 } from "../../milestone";
 import { isHideableTaskStatus, type Task, type TaskStatus } from "../../task";
 import { clampRelatedHeight, useRelatedListHeight } from "../lib/related-list-height";
+import { BodyEditor, type BodyEditorHandle } from "./body-editor";
 import { Combobox, type ComboboxOption } from "./combobox";
 import { ConfirmDialog } from "./confirm-dialog";
 import { CopyIdButton } from "./copy-id-button";
@@ -66,18 +64,15 @@ export function SidePeek({
   onOpenTask: (id: string) => void;
 }) {
   const titleRef = useRef<HTMLTextAreaElement>(null);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const bodyRef = useRef<BodyEditorHandle>(null);
   const targetKey =
     target.type === "task" ? `task-${target.task.id}` : `milestone-${target.milestone.id}`;
   // 組み込みのアーカイブはファイルを持たないので、タイトル・ステータス・本文を編集できない
   const isBuiltinMilestone =
     target.type === "milestone" && isArchiveMilestoneId(target.milestone.id);
-  const [isEditingBody, setIsEditingBody] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const isComposingTitleRef = useRef(false);
-  const isComposingBodyRef = useRef(false);
   const isTitleFocusedRef = useRef(false);
-  const isBodyFocusedRef = useRef(false);
   const bodyAreaRef = useRef<HTMLDivElement>(null);
   const relatedListRef = useRef<HTMLDivElement>(null);
   const { height: relatedHeight, setHeight: setRelatedHeight } = useRelatedListHeight();
@@ -92,18 +87,9 @@ export function SidePeek({
   }, [isBuiltinMilestone]);
 
   useEffect(() => {
-    setIsEditingBody(false);
     isComposingTitleRef.current = false;
-    isComposingBodyRef.current = false;
     isTitleFocusedRef.current = false;
-    isBodyFocusedRef.current = false;
   }, [targetKey]);
-
-  useEffect(() => {
-    if (isEditingBody) {
-      bodyRef.current?.focus();
-    }
-  }, [isEditingBody]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -153,7 +139,6 @@ export function SidePeek({
       : [];
 
   const [titleValue, setTitleValue] = useState(title);
-  const [bodyValue, setBodyValue] = useState(body);
 
   // 自動保存後のSSE再取得でpropsが更新された際、編集中に上書きすると
   // 未確定文字の確定や入力中の文字が巻き戻ってしまうため、
@@ -163,12 +148,6 @@ export function SidePeek({
       setTitleValue(title);
     }
   }, [title]);
-
-  useEffect(() => {
-    if (!isComposingBodyRef.current && !isBodyFocusedRef.current) {
-      setBodyValue(body);
-    }
-  }, [body]);
 
   useEffect(() => {
     const el = titleRef.current;
@@ -207,11 +186,6 @@ export function SidePeek({
   const handleTitleChange = (value: string) => {
     setTitleValue(value);
     commitTitle(value, true);
-  };
-
-  const handleBodyChange = (value: string) => {
-    setBodyValue(value);
-    commitBody(value, true);
   };
 
   const handleStatusChange = (value: string) => {
@@ -395,7 +369,7 @@ export function SidePeek({
                 return;
               }
               // 本文へフォーカスが移るとタイトルがblurされ、そこでタイトルが確定する
-              setIsEditingBody(true);
+              bodyRef.current?.focus();
             }}
             className="w-full resize-none overflow-hidden break-words border-b border-transparent bg-transparent py-1 text-[19px] font-bold leading-snug text-foreground outline-none focus:border-primary"
           />
@@ -507,52 +481,14 @@ export function SidePeek({
                 "rrmapが用意している組み込みのマイルストーン。片付けておきたいタスクの置き場で、タイトルや本文は編集できない。ここから別のマイルストーンへ移し直せる。"
               }
             </p>
-          ) : isEditingBody ? (
-            <textarea
-              ref={bodyRef}
-              value={bodyValue}
-              onChange={(e) => handleBodyChange(e.target.value)}
-              onCompositionStart={() => {
-                isComposingBodyRef.current = true;
-              }}
-              onCompositionEnd={(e) => {
-                isComposingBodyRef.current = false;
-                handleBodyChange(e.currentTarget.value);
-              }}
-              onFocus={() => {
-                isBodyFocusedRef.current = true;
-              }}
-              onBlur={(e) => {
-                isBodyFocusedRef.current = false;
-                setIsEditingBody(false);
-                commitBody(e.currentTarget.value, false);
-              }}
-              placeholder={BODY_PLACEHOLDER}
-              className="min-h-0 w-full flex-1 resize-none border-none bg-transparent text-[13.5px] font-mono leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
-            />
           ) : (
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => setIsEditingBody(true)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  setIsEditingBody(true);
-                }
-              }}
-              className="min-h-[170px] w-full grow cursor-text rounded-md"
-            >
-              {body.trim() === "" ? (
-                <span className="text-[13.5px] font-mono text-muted-foreground">
-                  {BODY_PLACEHOLDER}
-                </span>
-              ) : (
-                <div className="prose prose-sm max-w-none text-[13.5px] font-mono leading-relaxed text-foreground prose-headings:text-foreground prose-strong:text-foreground prose-code:text-foreground prose-code:before:content-none prose-code:after:content-none prose-pre:border prose-pre:border-border prose-pre:bg-muted prose-pre:text-foreground [&>:first-child]:mt-0 [&>:last-child]:mb-0 dark:prose-invert">
-                  <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{body}</ReactMarkdown>
-                </div>
-              )}
-            </div>
+            <BodyEditor
+              key={targetKey}
+              ref={bodyRef}
+              value={body}
+              placeholder={BODY_PLACEHOLDER}
+              onChange={commitBody}
+            />
           )}
         </div>
 
