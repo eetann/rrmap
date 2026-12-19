@@ -2,7 +2,7 @@
 id: MILESTONE-0005
 title: Web UIをサインのデザインへ刷新する
 status: completed
-hidden: false
+hidden: true
 ---
 ## 目的
 
