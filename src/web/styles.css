@@ -1,9 +1,10 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
-@custom-variant dark (&:is(.dark *));
-
 @theme inline {
+  --font-sans: "BIZ UDPGothic", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+  --color-rule: var(--rule);
+  --color-sunken: var(--sunken);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -29,63 +30,31 @@
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(0.99 0.004 85);
-  --foreground: oklch(0.24 0.012 85);
-  --card: oklch(1 0.004 85);
-  --card-foreground: oklch(0.24 0.012 85);
-  --popover: oklch(1 0.004 85);
-  --popover-foreground: oklch(0.24 0.012 85);
-  --primary: oklch(0.52 0.15 285);
-  --primary-foreground: oklch(0.99 0.01 285);
-  --secondary: oklch(0.94 0.006 85);
-  --secondary-foreground: oklch(0.24 0.012 85);
-  --muted: oklch(0.975 0.006 85);
-  --muted-foreground: oklch(0.52 0.012 85);
-  --accent: oklch(0.94 0.03 285);
-  --accent-foreground: oklch(0.52 0.15 285);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.9 0.008 85);
-  --input: oklch(0.9 0.008 85);
-  --ring: oklch(0.52 0.15 285 / 0.4);
-
-  /* タスク/マイルストーンのステータス表示用 */
-  --status-draft: oklch(0.6 0.01 85);
-  --status-draft-bg: oklch(0.93 0.008 85);
-  --status-draft-fg: oklch(0.52 0.012 85);
-  --status-refined: oklch(0.6 0.14 235);
-  --status-refined-bg: oklch(0.92 0.045 235);
-  --status-refined-fg: oklch(0.4 0.09 235);
-  --status-in_progress: oklch(0.68 0.15 65);
-  --status-in_progress-bg: oklch(0.92 0.05 65);
-  --status-in_progress-fg: oklch(0.42 0.1 65);
-  --status-done: oklch(0.58 0.14 150);
-  --status-done-bg: oklch(0.92 0.05 150);
-  --status-done-fg: oklch(0.4 0.1 150);
-  --status-cancelled: oklch(0.58 0.13 25);
-  --status-cancelled-bg: oklch(0.92 0.04 25);
-  --status-cancelled-fg: oklch(0.42 0.09 25);
-}
-
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  /* サイン: 明るいグレーの地に白い面。色はマイルストーンの識別にだけ使う */
+  --radius: 0.5rem;
+  --background: #f1f3f5;
+  --foreground: #1d2129;
+  --card: #ffffff;
+  --card-foreground: #1d2129;
+  --popover: #ffffff;
+  --popover-foreground: #1d2129;
+  --primary: #1d2129;
+  --primary-foreground: #ffffff;
+  --secondary: #e3e6ea;
+  --secondary-foreground: #1d2129;
+  --muted: #f4f6f8;
+  --muted-foreground: #5a616b;
+  --accent: #eaf2fc;
+  --accent-foreground: #1d2129;
+  --destructive: #b3261e;
+  --border: #dde1e6;
+  --input: #cdd2d8;
+  --ring: #1e6fd9;
+  /* 一覧の行どうしの区切り。面の外枠より一段薄くする */
+  --rule: #ebeef1;
+  /* 子タスク一覧など、本文と分けたい下段の面 */
+  --sunken: #f7f8fa;
+  --scrim: rgb(29 33 41 / 0.45);
 }
 
 @layer base {
@@ -93,18 +62,57 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-foreground;
+    font-variant-numeric: tabular-nums;
+  }
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  [role="button"]:focus-visible,
+  [role="separator"]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
 }
 
-@keyframes side-peek-slide-in {
+@keyframes sheet-in-right {
   from {
-    transform: translateX(20px);
+    transform: translateX(24px);
     opacity: 0.6;
   }
   to {
     transform: translateX(0);
     opacity: 1;
+  }
+}
+
+@keyframes sheet-in-left {
+  from {
+    transform: translateX(-24px);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
   }
 }
 

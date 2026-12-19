@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { ChevronDownIcon, ChevronUpIcon, GripIcon } from "./icons";
 
 const buttonClass =
-  "flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-border hover:text-foreground disabled:pointer-events-none disabled:opacity-30";
+  "flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30";
 
 /**
  * つまむためのハンドルと、1つずつ動かす上下ボタン。

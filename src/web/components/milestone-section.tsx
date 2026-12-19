@@ -1,16 +1,22 @@
 import { DropdownMenu } from "radix-ui";
 import { Fragment, useState } from "react";
+import type { MilestoneLook } from "@/lib/milestone-look";
 import { type ReorderControls, useDragReorder } from "@/lib/reorder";
-import { MILESTONE_STATUS_META } from "@/lib/status";
 import { buildTaskTree } from "@/lib/task-tree";
-import { cn } from "@/lib/utils";
 import type { Milestone } from "../../milestone";
 import { isHideableTaskStatus, type Task } from "../../task";
 import { AddTaskRow } from "./add-task-row";
 import { ConfirmDialog } from "./confirm-dialog";
-import { CopyIdButton } from "./copy-id-button";
-import { ArchiveIcon, CopyIcon, EyeIcon, EyeOffIcon, MoreHorizontalIcon } from "./icons";
-import { ReorderControlsGroup } from "./reorder-controls";
+import {
+  ArchiveIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  CopyIcon,
+  EyeIcon,
+  EyeOffIcon,
+  MoreHorizontalIcon,
+} from "./icons";
+import { MilestonePlate } from "./status-icon";
 import { TaskRow, type TaskRowVisibilityAction } from "./task-row";
 
 type GetVisibilityAction = (task: Task) => TaskRowVisibilityAction | undefined;
@@ -22,11 +28,13 @@ type GetVisibilityAction = (task: Task) => TaskRowVisibilityAction | undefined;
  */
 function ChildTaskRows({
   tasks,
+  color,
   onOpenTask,
   onReorderTasks,
   getVisibilityAction,
 }: {
   tasks: Task[];
+  color: string;
   onOpenTask: (id: string) => void;
   onReorderTasks: (ids: string[]) => void;
   getVisibilityAction: GetVisibilityAction;
@@ -45,7 +53,7 @@ function ChildTaskRows({
           onClick={() => onOpenTask(task.id)}
           reorder={getControls(task.id)}
           visibilityAction={getVisibilityAction(task)}
-          isChild
+          childColor={color}
         />
       ))}
     </>
@@ -54,11 +62,13 @@ function ChildTaskRows({
 
 function TaskRows({
   tasks,
+  color,
   onOpenTask,
   onReorderTasks,
   getVisibilityAction,
 }: {
   tasks: Task[];
+  color: string;
   onOpenTask: (id: string) => void;
   onReorderTasks: (ids: string[]) => void;
   getVisibilityAction: GetVisibilityAction;
@@ -71,7 +81,7 @@ function TaskRows({
   );
 
   return (
-    <div className="flex flex-col border-t border-border">
+    <>
       {nodes.map((node) => (
         <Fragment key={node.task.id}>
           <TaskRow
@@ -83,6 +93,7 @@ function TaskRows({
           {node.children.length > 0 && (
             <ChildTaskRows
               tasks={node.children}
+              color={color}
               onOpenTask={onOpenTask}
               onReorderTasks={onReorderTasks}
               getVisibilityAction={getVisibilityAction}
@@ -90,32 +101,32 @@ function TaskRows({
           )}
         </Fragment>
       ))}
-    </div>
+    </>
   );
 }
 
-type MenuAction = { label: string; icon: React.ReactNode; onSelect: () => void };
+type MenuAction = {
+  label: string;
+  icon: React.ReactNode;
+  onSelect: () => void;
+  disabled?: boolean;
+};
 
 const menuItemClass =
-  "flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-xs outline-none select-none data-[highlighted]:bg-muted";
+  "flex min-h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-[13px] outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-muted";
 
-/** 幅が狭いときにだけ出す、セクション見出しの操作メニュー */
-function SectionMenu({
-  className,
-  milestone,
+/** 列の見出しの操作メニュー。列の幅が狭いので、操作はここへまとめる */
+function ColumnMenu({
+  title,
   progressLabel,
-  hideAction,
-  toggleHiddenAction,
+  groups,
 }: {
-  className?: string;
-  milestone: Milestone | null;
-  progressLabel: string;
-  hideAction?: MenuAction;
-  toggleHiddenAction?: MenuAction;
+  title: string;
+  progressLabel: string | null;
+  groups: MenuAction[][];
 }) {
-  const actions = [hideAction, toggleHiddenAction].filter((a) => a !== undefined);
-  // 未分類で片付けるものがなければ、メニューに出すものがない
-  if (!milestone && actions.length === 0) {
+  const nonEmpty = groups.filter((group) => group.length > 0);
+  if (nonEmpty.length === 0) {
     return null;
   }
 
@@ -124,49 +135,40 @@ function SectionMenu({
       <DropdownMenu.Trigger asChild>
         <button
           type="button"
-          title="メニュー"
-          aria-label="メニュー"
-          className={cn(
-            "inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground data-[state=open]:bg-muted",
-            className,
-          )}
+          aria-label={`${title}の操作`}
+          title="操作"
+          className="inline-flex h-[34px] w-[34px] flex-shrink-0 items-center justify-center rounded-md text-foreground hover:bg-card data-[state=open]:bg-card"
         >
-          <MoreHorizontalIcon />
+          <MoreHorizontalIcon size={16} />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           align="end"
           sideOffset={4}
-          className="z-50 min-w-48 rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+          className="z-50 min-w-56 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg"
         >
-          {milestone && (
-            <DropdownMenu.Label className="px-2 py-1.5 text-xs text-muted-foreground tabular-nums">
+          {progressLabel !== null && (
+            <DropdownMenu.Label className="px-2.5 py-1.5 text-xs text-muted-foreground">
               {progressLabel}
             </DropdownMenu.Label>
           )}
-          {actions.map((action) => (
-            <DropdownMenu.Item
-              key={action.label}
-              onSelect={action.onSelect}
-              className={menuItemClass}
-            >
-              {action.icon}
-              {action.label}
-            </DropdownMenu.Item>
+          {nonEmpty.map((group, i) => (
+            <Fragment key={group[0]?.label ?? i}>
+              {i > 0 && <DropdownMenu.Separator className="my-1 h-px bg-rule" />}
+              {group.map((action) => (
+                <DropdownMenu.Item
+                  key={action.label}
+                  onSelect={action.onSelect}
+                  disabled={action.disabled}
+                  className={menuItemClass}
+                >
+                  {action.icon}
+                  {action.label}
+                </DropdownMenu.Item>
+              ))}
+            </Fragment>
           ))}
-          {milestone && (
-            <>
-              {actions.length > 0 && <DropdownMenu.Separator className="my-1 h-px bg-border" />}
-              <DropdownMenu.Item
-                onSelect={() => void navigator.clipboard.writeText(milestone.id)}
-                className={menuItemClass}
-              >
-                <CopyIcon size={13} />
-                <span className="tabular-nums">{milestone.id} をコピー</span>
-              </DropdownMenu.Item>
-            </>
-          )}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
@@ -175,6 +177,7 @@ function SectionMenu({
 
 export function MilestoneSection({
   milestone,
+  look,
   tasks,
   onOpenTask,
   onOpenMilestone,
@@ -185,6 +188,7 @@ export function MilestoneSection({
   reorder,
 }: {
   milestone: Milestone | null;
+  look: MilestoneLook;
   // 非表示のタスクも含めて渡す。進捗の数には非表示のタスクも数える
   tasks: Task[];
   onOpenTask: (id: string) => void;
@@ -194,19 +198,18 @@ export function MilestoneSection({
   onHideTasks: (ids: string[]) => void;
   onUnhideTask: (id: string) => void;
   onReorderTasks: (ids: string[]) => void;
-  // 未分類セクションは並び替えの対象外なので、そのときだけ渡さない
+  // 未分類の列は並び替えの対象外なので、そのときだけ渡さない
   reorder?: ReorderControls;
 }) {
   const [showHidden, setShowHidden] = useState(false);
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
   const doneCount = tasks.filter((t) => t.status === "done").length;
-  const progressPct = tasks.length === 0 ? 0 : Math.round((doneCount / tasks.length) * 100);
-  const meta = milestone ? MILESTONE_STATUS_META[milestone.status] : null;
   // 未分類はマイルストーンという入れ物がないので、所属ごとアーカイブへ移して片付ける
   const isArchiveMode = milestone === null;
   const hiddenCount = tasks.filter((t) => t.hidden).length;
   const displayedTasks = showHidden ? tasks : tasks.filter((t) => !t.hidden);
   const hideableTasks = tasks.filter((t) => !t.hidden && isHideableTaskStatus(t.status));
+  const title = milestone?.title ?? "未分類";
 
   const getVisibilityAction: GetVisibilityAction = (task) => {
     if (task.hidden) {
@@ -227,122 +230,122 @@ export function MilestoneSection({
     onHideTasks(hideableTasks.map((t) => t.id));
   };
 
+  const tidyActions: MenuAction[] =
+    hideableTasks.length > 0
+      ? [
+          {
+            label: `完了・中止 ${hideableTasks.length} 件を${isArchiveMode ? "アーカイブ" : "非表示"}`,
+            icon: isArchiveMode ? <ArchiveIcon size={14} /> : <EyeOffIcon size={14} />,
+            onSelect: hideAll,
+          },
+        ]
+      : [];
+  const moveActions: MenuAction[] = reorder
+    ? [
+        {
+          label: "左へ移動",
+          icon: <ChevronUpIcon size={14} className="-rotate-90" />,
+          onSelect: reorder.onMoveUp,
+          disabled: !reorder.canMoveUp,
+        },
+        {
+          label: "右へ移動",
+          icon: <ChevronDownIcon size={14} className="-rotate-90" />,
+          onSelect: reorder.onMoveDown,
+          disabled: !reorder.canMoveDown,
+        },
+      ]
+    : [];
+  const idActions: MenuAction[] = milestone
+    ? [
+        {
+          label: `${milestone.id} をコピー`,
+          icon: <CopyIcon size={14} />,
+          onSelect: () => void navigator.clipboard.writeText(milestone.id),
+        },
+      ]
+    : [];
+
   return (
     <>
       <section
-        {...reorder?.itemProps}
-        className={cn(
-          "group/section @container relative mb-8 rounded-md",
-          reorder?.isDragging === true && "opacity-40",
-          reorder?.isOver === true && "ring-2 ring-ring ring-offset-4 ring-offset-background",
-        )}
+        data-milestone-column={milestone?.id ?? "unassigned"}
+        aria-label={title}
+        className="flex w-[320px] flex-none scroll-ml-4 flex-col"
       >
-        {reorder && (
-          <ReorderControlsGroup
-            controls={reorder}
-            direction="vertical"
-            // 見出しの左の余白へ逃がして、通常時はレイアウトに影響させない
-            className="absolute -left-8 top-0 opacity-0 transition-opacity group-hover/section:opacity-100 focus-within:opacity-100"
-          />
-        )}
-        <div className="mb-2 flex items-start justify-between gap-3 @3xl:items-baseline">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <div
+          className="flex flex-col gap-2 px-0.5 pb-2.5"
+          style={{ borderBottom: `4px ${look.dashed ? "dashed" : "solid"} ${look.color}` }}
+        >
+          <div className="flex items-start gap-2.5">
+            <MilestonePlate no={look.no} bg={look.plateBg} fg={look.plateFg} />
             {milestone ? (
               <button
                 type="button"
                 onClick={() => onOpenMilestone(milestone.id)}
-                className="-mx-1.5 min-w-0 cursor-pointer rounded-md px-1.5 py-0.5 text-left text-base font-semibold break-words hover:bg-muted"
+                className="min-w-0 flex-1 rounded-sm pt-[3px] text-left text-base leading-[1.45] font-bold break-words hover:underline hover:underline-offset-4"
               >
                 {milestone.title}
               </button>
             ) : (
-              <span className="text-base font-medium text-muted-foreground">未分類</span>
-            )}
-            {milestone && meta && (
-              <span
-                className="flex-shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold tracking-wide whitespace-nowrap uppercase"
-                style={{ background: meta.bg, color: meta.fg }}
-              >
-                {meta.label}
+              <span className="min-w-0 flex-1 pt-[3px] text-base leading-[1.45] font-bold">
+                未分類
               </span>
             )}
-          </div>
-          {/* 幅が足りないときは操作をメニューにまとめて、タイトルを折り返させない */}
-          <div className="hidden flex-shrink-0 items-center gap-3 @3xl:flex">
-            {hideableTasks.length > 0 && (
-              <button
-                type="button"
-                onClick={hideAll}
-                className="flex flex-shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                {isArchiveMode ? <ArchiveIcon size={13} /> : <EyeOffIcon size={13} />}
-                完了・中止 {hideableTasks.length} 件を{isArchiveMode ? "アーカイブ" : "非表示"}
-              </button>
-            )}
-            {hiddenCount > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowHidden((prev) => !prev)}
-                aria-pressed={showHidden}
-                className="flex flex-shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                {showHidden ? <EyeOffIcon size={13} /> : <EyeIcon size={13} />}
-                非表示 {hiddenCount} 件を{showHidden ? "隠す" : "表示"}
-              </button>
-            )}
-            {milestone && (
-              <>
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {doneCount} / {tasks.length} 完了
-                </span>
-                <div className="flex items-center gap-1">
-                  <span className="text-xs text-muted-foreground tabular-nums">{milestone.id}</span>
-                  <CopyIdButton id={milestone.id} />
-                </div>
-              </>
-            )}
-          </div>
-          <SectionMenu
-            className="@3xl:hidden"
-            milestone={milestone}
-            progressLabel={`${doneCount} / ${tasks.length} 完了`}
-            hideAction={
-              hideableTasks.length > 0
-                ? {
-                    label: `完了・中止 ${hideableTasks.length} 件を${isArchiveMode ? "アーカイブ" : "非表示"}`,
-                    icon: isArchiveMode ? <ArchiveIcon size={13} /> : <EyeOffIcon size={13} />,
-                    onSelect: hideAll,
-                  }
-                : undefined
-            }
-            toggleHiddenAction={
-              hiddenCount > 0
-                ? {
-                    label: `非表示 ${hiddenCount} 件を${showHidden ? "隠す" : "表示"}`,
-                    icon: showHidden ? <EyeOffIcon size={13} /> : <EyeIcon size={13} />,
-                    onSelect: () => setShowHidden((prev) => !prev),
-                  }
-                : undefined
-            }
-          />
-        </div>
-        {milestone && (
-          <div className="mb-3.5 h-1 overflow-hidden rounded-full bg-border">
-            <div
-              className="h-full rounded-full"
-              style={{ width: `${progressPct}%`, background: "var(--status-done)" }}
+            <ColumnMenu
+              title={title}
+              progressLabel={milestone ? `${doneCount} / ${tasks.length} 完了` : null}
+              groups={[tidyActions, moveActions, idActions]}
             />
           </div>
-        )}
-        <TaskRows
-          tasks={displayedTasks}
-          onOpenTask={onOpenTask}
-          onReorderTasks={onReorderTasks}
-          getVisibilityAction={getVisibilityAction}
-        />
-        <AddTaskRow onAdd={onAddTask} />
+          {milestone && (
+            <div className="flex items-center gap-2.5 pl-10 text-xs text-[#4a515b]">
+              <span>{milestone.status}</span>
+              <span
+                role="progressbar"
+                aria-label="完了したタスクの割合"
+                aria-valuemin={0}
+                aria-valuemax={tasks.length}
+                aria-valuenow={doneCount}
+                className="flex h-[5px] flex-1 overflow-hidden rounded-full bg-border"
+              >
+                <span
+                  style={{
+                    width: tasks.length === 0 ? 0 : `${(doneCount / tasks.length) * 100}%`,
+                    background: look.color,
+                  }}
+                />
+              </span>
+              <span>
+                {doneCount}/{tasks.length}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-b-lg border border-t-0 border-border bg-card">
+          <TaskRows
+            tasks={displayedTasks}
+            color={look.color}
+            onOpenTask={onOpenTask}
+            onReorderTasks={onReorderTasks}
+            getVisibilityAction={getVisibilityAction}
+          />
+          {hiddenCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowHidden((prev) => !prev)}
+              aria-pressed={showHidden}
+              className="flex min-h-10 w-full items-center gap-2 border-b border-rule px-3 text-left text-[12.5px] text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              {showHidden ? <EyeOffIcon size={14} /> : <EyeIcon size={14} />}
+              非表示 {hiddenCount} 件を{showHidden ? "隠す" : "表示"}
+            </button>
+          )}
+          <AddTaskRow onAdd={onAddTask} />
+        </div>
       </section>
-      {/* ポータルでもReactのイベントは親へ伝わるので、並び替えのドラッグを持つsectionの外に置く */}
+      {/* ポータルでもReactのイベントは親へ伝わるので、列の外に置く */}
       <ConfirmDialog
         open={archiveConfirmOpen}
         onOpenChange={setArchiveConfirmOpen}

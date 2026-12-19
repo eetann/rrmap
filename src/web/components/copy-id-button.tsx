@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { cn } from "@/lib/utils";
 import { CopyCheckIcon, CopyIcon } from "./icons";
 
 export function CopyIdButton({ id, className }: { id: string; className?: string }) {
@@ -15,10 +16,14 @@ export function CopyIdButton({ id, className }: { id: string; className?: string
     <button
       type="button"
       onClick={handleCopy}
-      title="IDをコピー"
-      className={`inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground ${className ?? ""}`}
+      title={copied ? "コピーしました" : "IDをコピー"}
+      aria-label={`${id} をコピー`}
+      className={cn(
+        "inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground",
+        className,
+      )}
     >
-      {copied ? <CopyCheckIcon /> : <CopyIcon />}
+      {copied ? <CopyCheckIcon size={14} /> : <CopyIcon size={14} />}
     </button>
   );
 }

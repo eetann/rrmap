@@ -35,19 +35,18 @@ export function AddTaskRow({ onAdd }: { onAdd: (title: string) => Promise<void> 
   return (
     <form
       onSubmit={handleSubmit}
-      className="flex items-center gap-3 rounded-md px-1.5 py-2.5 focus-within:bg-muted"
+      className="flex min-h-11 items-center gap-2.5 rounded-b-lg px-3 text-[#4a515b] focus-within:bg-muted"
     >
-      <span className="flex w-[18px] flex-shrink-0 items-center justify-center text-muted-foreground">
-        <PlusIcon />
-      </span>
+      <PlusIcon size={15} className="flex-shrink-0" />
       <input
         ref={inputRef}
         type="text"
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder="タスクを追加"
+        aria-label="タスクを追加"
         disabled={submitting}
-        className="flex-1 border-none bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+        className="min-w-0 flex-1 border-none bg-transparent text-[13px] text-foreground outline-none placeholder:text-[#4a515b] focus-visible:outline-none"
       />
     </form>
   );

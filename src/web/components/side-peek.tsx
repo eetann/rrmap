@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  MILESTONE_STATUS_META,
-  MILESTONE_STATUS_OPTIONS,
-  TASK_STATUS_META,
-  TASK_STATUS_OPTIONS,
-} from "@/lib/status";
+import { lookOf, type MilestoneLook } from "@/lib/milestone-look";
+import { MILESTONE_STATUS_STEPS, TASK_STATUS_LABEL, TASK_STATUS_STEPS } from "@/lib/status";
 import {
   ARCHIVE_MILESTONE_ID,
   isArchiveMilestoneId,
@@ -18,6 +14,13 @@ import { Combobox, type ComboboxOption } from "./combobox";
 import { ConfirmDialog } from "./confirm-dialog";
 import { CopyIdButton } from "./copy-id-button";
 import { ArchiveIcon, ArrowUpRightIcon, EyeIcon, EyeOffIcon, TrashIcon, XIcon } from "./icons";
+import { MilestonePlate, StatusIcon } from "./status-icon";
+import { StatusStepper } from "./status-stepper";
+
+const headerButtonClass =
+  "flex h-10 w-10 items-center justify-center rounded-md text-foreground hover:bg-muted";
+const fieldClass =
+  "min-h-10 min-w-0 flex-1 rounded-md border border-input bg-card px-2.5 text-left text-[13.5px] text-foreground hover:border-foreground";
 
 const BODY_PLACEHOLDER = "メモを書く（方針・意思決定など）";
 // マイルストーン未設定(null)をComboboxの値として扱うための番兵。IDは MS-xxxx 形式なので衝突しない
@@ -33,8 +36,10 @@ export type SidePeekTarget =
 
 export function SidePeek({
   target,
+  accentColor,
   tasks,
   milestones,
+  looks,
   onClose,
   onTaskChange,
   onTaskArchive,
@@ -44,9 +49,12 @@ export function SidePeek({
   onOpenTask,
 }: {
   target: SidePeekTarget;
+  // どのマイルストーンのものか一目で分かるよう、シートの上端をその色で塗る
+  accentColor: string;
   // 親タスクの選択肢と子タスクの一覧に使う
   tasks: Task[];
   milestones: Milestone[];
+  looks: Map<string, MilestoneLook>;
   onClose: () => void;
   onTaskChange: (
     id: string,
@@ -105,21 +113,7 @@ export function SidePeek({
   const idLabel = target.type === "task" ? target.task.id : target.milestone.id;
   const title = target.type === "task" ? target.task.title : target.milestone.title;
   const body = target.type === "task" ? target.task.body : target.milestone.body;
-  const statusMeta =
-    target.type === "task"
-      ? TASK_STATUS_META[target.task.status]
-      : MILESTONE_STATUS_META[target.milestone.status];
-
-  const statusOptions: ComboboxOption[] =
-    target.type === "task"
-      ? TASK_STATUS_OPTIONS.map((status) => ({
-          value: status,
-          label: TASK_STATUS_META[status].label,
-        }))
-      : MILESTONE_STATUS_OPTIONS.map((status) => ({
-          value: status,
-          label: MILESTONE_STATUS_META[status].label,
-        }));
+  const currentMilestoneLook = target.type === "task" ? lookOf(looks, target.task.milestone) : null;
   const milestoneOptions: ComboboxOption[] = [
     { value: NO_MILESTONE, label: "未分類" },
     ...milestones.map((m) => ({ value: m.id, label: m.title })),
@@ -267,79 +261,83 @@ export function SidePeek({
   }
 
   return (
-    // 幅が狭いと一覧と並べる余裕がないので、全面に重ねて出す
-    <div
+    // 幅が狭いと一覧と並べる余裕がないので、左に56pxだけ残して一覧に重ねる。広い画面では横に並べる
+    <aside
       key={targetKey}
-      className="fixed inset-0 z-40 flex flex-col bg-background xl:static xl:z-auto xl:h-full xl:w-[480px] xl:flex-shrink-0 xl:border-l xl:border-border"
-      style={{ animation: "side-peek-slide-in 160ms ease-out" }}
+      aria-label={target.type === "task" ? "タスクの詳細" : "マイルストーンの詳細"}
+      className="fixed inset-y-0 right-0 z-40 flex w-[calc(100%-56px)] max-w-[640px] flex-col bg-card shadow-[-16px_0_40px_rgb(29_33_41/0.25)] animate-[sheet-in-right_160ms_ease-out] xl:static xl:z-auto xl:h-full xl:w-[520px] xl:flex-none xl:border-l xl:border-border xl:shadow-none"
     >
-      <div className="flex flex-shrink-0 items-center justify-between border-b border-border px-4 py-3 xl:px-5 xl:py-4">
-        <div className="flex items-center gap-1">
-          <span className="text-xs text-muted-foreground tabular-nums">{idLabel}</span>
-          <CopyIdButton id={idLabel} />
-        </div>
-        <div className="flex items-center gap-1">
-          {/* 未分類はアーカイブで片付けるので、非表示はマイルストーン所属のタスクだけに出す */}
-          {target.type === "task" &&
-            target.task.milestone !== null &&
-            target.task.milestone !== ARCHIVE_MILESTONE_ID &&
-            (target.task.hidden || isHideableTaskStatus(target.task.status)) && (
-              <button
-                type="button"
-                onClick={() => onTaskHiddenChange(target.task.id, !target.task.hidden)}
-                title={target.task.hidden ? "一覧に再表示" : "一覧から非表示"}
-                aria-pressed={target.task.hidden}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                {target.task.hidden ? <EyeIcon /> : <EyeOffIcon />}
-              </button>
-            )}
-          {target.type === "task" && target.task.milestone !== ARCHIVE_MILESTONE_ID && (
+      <div aria-hidden="true" className="h-1.5 flex-none" style={{ background: accentColor }} />
+      <div className="flex flex-none items-center gap-1 border-b border-rule py-2.5 pr-3 pl-[22px]">
+        <span className="text-[13px] text-[#4a515b]">{idLabel}</span>
+        <CopyIdButton id={idLabel} className="h-9 w-9" />
+        <span className="flex-1" />
+        {/* 未分類はアーカイブで片付けるので、非表示はマイルストーン所属のタスクだけに出す */}
+        {target.type === "task" &&
+          target.task.milestone !== null &&
+          target.task.milestone !== ARCHIVE_MILESTONE_ID &&
+          (target.task.hidden || isHideableTaskStatus(target.task.status)) && (
             <button
               type="button"
-              onClick={() => onTaskArchive(target.task.id)}
-              title="アーカイブへ移動"
-              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+              onClick={() => onTaskHiddenChange(target.task.id, !target.task.hidden)}
+              title={target.task.hidden ? "一覧に再表示" : "一覧から非表示"}
+              aria-label={target.task.hidden ? "一覧に再表示" : "一覧から非表示"}
+              aria-pressed={target.task.hidden}
+              className={headerButtonClass}
             >
-              <ArchiveIcon />
+              {target.task.hidden ? <EyeIcon size={17} /> : <EyeOffIcon size={17} />}
             </button>
           )}
-          {target.type === "task" && (
-            <button
-              type="button"
-              onClick={() => setDeleteConfirmOpen(true)}
-              title="タスクを削除"
-              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-            >
-              <TrashIcon />
-            </button>
-          )}
-          {target.type === "task" && (
-            <ConfirmDialog
-              open={deleteConfirmOpen}
-              onOpenChange={setDeleteConfirmOpen}
-              title={`「${target.task.title}」を削除しますか？`}
-              description="この操作は取り消せません。"
-              confirmLabel="削除"
-              destructive
-              onConfirm={() => onTaskDelete(target.task.id)}
-            />
-          )}
+        {target.type === "task" && target.task.milestone !== ARCHIVE_MILESTONE_ID && (
           <button
             type="button"
-            onClick={onClose}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={() => onTaskArchive(target.task.id)}
+            title="アーカイブへ移動"
+            aria-label="アーカイブへ移動"
+            className={headerButtonClass}
           >
-            <XIcon />
+            <ArchiveIcon size={17} />
           </button>
-        </div>
+        )}
+        {target.type === "task" && (
+          <button
+            type="button"
+            onClick={() => setDeleteConfirmOpen(true)}
+            title="タスクを削除"
+            aria-label="タスクを削除"
+            className="flex h-10 w-10 items-center justify-center rounded-md text-destructive hover:bg-destructive/10"
+          >
+            <TrashIcon size={17} />
+          </button>
+        )}
+        {target.type === "task" && (
+          <ConfirmDialog
+            open={deleteConfirmOpen}
+            onOpenChange={setDeleteConfirmOpen}
+            title={`「${target.task.title}」を削除しますか？`}
+            description="この操作は取り消せません。"
+            confirmLabel="削除"
+            destructive
+            onConfirm={() => onTaskDelete(target.task.id)}
+          />
+        )}
+        <button
+          type="button"
+          onClick={onClose}
+          title="閉じる"
+          aria-label="閉じる"
+          className={headerButtonClass}
+        >
+          <XIcon size={17} />
+        </button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex flex-shrink-0 flex-col gap-4.5 px-4 pt-4 pb-4 xl:px-6 xl:pt-5.5">
+        <div className="flex flex-none flex-col gap-5 px-6 pt-5">
           <textarea
             ref={titleRef}
             rows={1}
             readOnly={isBuiltinMilestone}
+            aria-label="タイトル"
             value={titleValue}
             onChange={(e) => handleTitleChange(e.target.value)}
             onCompositionStart={() => {
@@ -371,112 +369,123 @@ export function SidePeek({
               // 本文へフォーカスが移るとタイトルがblurされ、そこでタイトルが確定する
               bodyRef.current?.focus();
             }}
-            className="w-full resize-none overflow-hidden break-words border-b border-transparent bg-transparent py-1 text-[19px] font-bold leading-snug text-foreground outline-none focus:border-primary"
+            className="w-full resize-none overflow-hidden border-b-2 border-transparent bg-transparent py-0.5 text-[22px] leading-[1.45] font-bold break-words text-foreground outline-none focus:border-ring focus-visible:outline-none"
           />
 
-          {!isBuiltinMilestone && (
-            <div className="flex items-center gap-3 text-[13px]">
-              <span className="w-[88px] flex-shrink-0 text-muted-foreground">ステータス</span>
-              <Combobox
-                value={target.type === "task" ? target.task.status : target.milestone.status}
-                options={statusOptions}
-                onChange={handleStatusChange}
-                // 選択肢が少なく一覧で足りるので検索欄は出さない
-                searchable={false}
-                ariaLabel="ステータス"
-                className="w-fit rounded-full py-1.5 pr-3 pl-3 text-[12.5px] font-semibold"
-                style={{ background: statusMeta.bg, color: statusMeta.fg }}
-                contentClassName="w-[170px] min-w-0"
-              />
-            </div>
+          {target.type === "task" && (
+            <StatusStepper
+              value={target.task.status}
+              steps={TASK_STATUS_STEPS.map((status) => ({
+                value: status,
+                label: TASK_STATUS_LABEL[status],
+              }))}
+              extra={{ value: "cancelled", label: TASK_STATUS_LABEL.cancelled }}
+              onChange={handleStatusChange}
+            />
           )}
-
           {target.type === "milestone" && !isBuiltinMilestone && (
-            <div className="flex items-center gap-3 text-[13px]">
-              <span className="w-[88px] flex-shrink-0 text-muted-foreground">タスク一覧</span>
-              <label className="flex items-center gap-2 text-foreground">
-                <input
-                  type="checkbox"
-                  checked={!target.milestone.hidden}
-                  onChange={(e) =>
-                    onMilestoneChange(target.milestone.id, { hidden: !e.target.checked })
-                  }
-                  className="h-4 w-4 rounded border-border"
-                />
-                表示する
-              </label>
-            </div>
+            <StatusStepper
+              value={target.milestone.status}
+              steps={MILESTONE_STATUS_STEPS.map((status) => ({ value: status, label: status }))}
+              onChange={handleStatusChange}
+            />
           )}
 
-          {target.type === "task" && (
-            <div className="flex items-center gap-3 text-[13px]">
-              <span className="w-[88px] flex-shrink-0 text-muted-foreground">マイルストーン</span>
-              <Combobox
-                value={target.task.milestone ?? NO_MILESTONE}
-                options={milestoneOptions}
-                onChange={(value) => {
-                  const milestone = value === NO_MILESTONE ? null : value;
-                  if (milestone === target.task.milestone) {
-                    return;
-                  }
-                  onTaskChange(target.task.id, { milestone });
-                }}
-                ariaLabel="マイルストーン"
-                placeholder="未分類"
-                searchPlaceholder="マイルストーンを検索"
-                emptyText="マイルストーンが見つかりません"
-                className="min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-left text-[13px] text-foreground"
-              />
-            </div>
-          )}
+          <div className="grid grid-cols-[100px_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-[13.5px]">
+            {target.type === "milestone" && !isBuiltinMilestone && (
+              <>
+                <span className="text-muted-foreground">一覧</span>
+                <label className="flex min-h-10 cursor-pointer items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={!target.milestone.hidden}
+                    onChange={(e) =>
+                      onMilestoneChange(target.milestone.id, { hidden: !e.target.checked })
+                    }
+                    className="h-[18px] w-[18px] accent-foreground"
+                  />
+                  ロードマップに表示する
+                </label>
+              </>
+            )}
 
-          {target.type === "task" && (
-            <div className="flex items-center gap-3 text-[13px]">
-              <span className="w-[88px] flex-shrink-0 text-muted-foreground">親タスク</span>
-              {canHaveParent ? (
-                <>
+            {target.type === "task" && currentMilestoneLook && (
+              <>
+                <span className="text-muted-foreground">マイルストーン</span>
+                <div className="flex min-w-0 items-center gap-2">
+                  <MilestonePlate
+                    no={currentMilestoneLook.no}
+                    bg={currentMilestoneLook.plateBg}
+                    fg={currentMilestoneLook.plateFg}
+                    size="sm"
+                  />
                   <Combobox
-                    value={target.task.parent ?? NO_PARENT}
-                    options={parentOptions}
+                    value={target.task.milestone ?? NO_MILESTONE}
+                    options={milestoneOptions}
                     onChange={(value) => {
-                      const parent = value === NO_PARENT ? null : value;
-                      if (parent === target.task.parent) {
+                      const milestone = value === NO_MILESTONE ? null : value;
+                      if (milestone === target.task.milestone) {
                         return;
                       }
-                      onTaskChange(target.task.id, { parent });
+                      onTaskChange(target.task.id, { milestone });
                     }}
-                    ariaLabel="親タスク"
-                    placeholder="なし"
-                    searchPlaceholder="タスクを検索"
-                    emptyText="タスクが見つかりません"
-                    className="min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-left text-[13px] text-foreground"
+                    ariaLabel="マイルストーン"
+                    placeholder="未分類"
+                    searchPlaceholder="マイルストーンを検索"
+                    emptyText="マイルストーンが見つかりません"
+                    className={fieldClass}
                   />
-                  {parentTaskId !== null && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenTask(parentTaskId)}
-                      title="親タスクを開く"
-                      className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                    >
-                      <ArrowUpRightIcon />
-                    </button>
-                  )}
-                </>
-              ) : (
-                <span className="text-muted-foreground">子タスクがあるため設定できません</span>
-              )}
-            </div>
-          )}
+                </div>
+              </>
+            )}
 
-          <div className="h-px bg-border" />
+            {target.type === "task" && (
+              <>
+                <span className="text-muted-foreground">親タスク</span>
+                {canHaveParent ? (
+                  <div className="flex min-w-0 items-center gap-1">
+                    <Combobox
+                      value={target.task.parent ?? NO_PARENT}
+                      options={parentOptions}
+                      onChange={(value) => {
+                        const parent = value === NO_PARENT ? null : value;
+                        if (parent === target.task.parent) {
+                          return;
+                        }
+                        onTaskChange(target.task.id, { parent });
+                      }}
+                      ariaLabel="親タスク"
+                      placeholder="なし"
+                      searchPlaceholder="タスクを検索"
+                      emptyText="タスクが見つかりません"
+                      className={fieldClass}
+                    />
+                    {parentTaskId !== null && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenTask(parentTaskId)}
+                        title="親タスクを開く"
+                        aria-label="親タスクを開く"
+                        className={headerButtonClass}
+                      >
+                        <ArrowUpRightIcon size={15} />
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <span className="text-muted-foreground">子タスクがあるため設定できません</span>
+                )}
+              </>
+            )}
+          </div>
         </div>
 
         <div
           ref={bodyAreaRef}
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4 pb-4 xl:px-6 xl:pb-5.5"
+          className="mt-5 flex min-h-0 flex-1 flex-col overflow-y-auto border-t border-rule px-6 pt-4.5 pb-5"
         >
           {isBuiltinMilestone ? (
-            <p className="text-[13px] leading-relaxed text-muted-foreground">
+            <p className="text-[13.5px] leading-relaxed text-muted-foreground">
               {
                 "rrmapが用意している組み込みのマイルストーン。片付けておきたいタスクの置き場で、タイトルや本文は編集できない。ここから別のマイルストーンへ移し直せる。"
               }
@@ -493,7 +502,7 @@ export function SidePeek({
         </div>
 
         {relatedList && (
-          <>
+          <div className="flex min-h-0 flex-none flex-col border-t border-border bg-sunken">
             {/* ドラッグで一覧の高さを変える。ダブルクリックで既定の高さに戻す */}
             <div
               role="separator"
@@ -504,61 +513,72 @@ export function SidePeek({
               onKeyDown={handleResizeKeyDown}
               onDoubleClick={() => setRelatedHeight(null)}
               title="ドラッグで高さを調整（ダブルクリックで元に戻す）"
-              className="group relative h-px flex-none cursor-row-resize touch-none bg-border outline-none"
+              className="group flex h-4 flex-none cursor-row-resize touch-none justify-center pt-1.5"
             >
-              {/* 1pxの線だけだと掴みにくいので、上下に当たり判定を広げる */}
-              <div className="absolute inset-x-0 -top-1.5 -bottom-1.5" />
-              <div className="pointer-events-none absolute inset-x-0 -top-px -bottom-px bg-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 group-active:opacity-100" />
+              <span className="h-1 w-10 rounded-full bg-[#c3c8cf] group-hover:bg-foreground group-active:bg-foreground" />
             </div>
             <div
               ref={relatedListRef}
               // 未調整のときは本文を広く見せるため、一覧は控えめな高さに留める
-              className={`flex-none overflow-y-auto px-4 pb-4 xl:px-6 ${relatedHeight === null ? "max-h-[30%]" : ""}`}
+              className={`flex-none overflow-y-auto px-6 pb-6 ${relatedHeight === null ? "max-h-[30vh]" : ""}`}
               // 調整後に画面が縮んでも本文が潰れないよう、割合の上限もかけておく
               style={
-                relatedHeight === null ? undefined : { height: relatedHeight, maxHeight: "70%" }
+                relatedHeight === null ? undefined : { height: relatedHeight, maxHeight: "70vh" }
               }
             >
               <RelatedTaskList
                 label={relatedList.label}
                 tasks={relatedList.tasks}
+                color={accentColor}
                 onOpenTask={onOpenTask}
               />
             </div>
-          </>
+          </div>
         )}
       </div>
-    </div>
+    </aside>
   );
 }
 
 function RelatedTaskList({
   label,
   tasks,
+  color,
   onOpenTask,
 }: {
   label: string;
   tasks: Task[];
+  color: string;
   onOpenTask: (id: string) => void;
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="sticky top-0 z-10 bg-background pt-4 pb-1.5 text-[11px] tracking-wide text-muted-foreground uppercase">
+    <div className="flex flex-col">
+      <div className="sticky top-0 z-10 bg-sunken pt-2 pb-1.5 text-[12.5px] text-muted-foreground">
         {label}
       </div>
       {tasks.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">タスクなし</p>
       ) : (
-        tasks.map((t) => (
-          <button
-            type="button"
-            key={t.id}
-            onClick={() => onOpenTask(t.id)}
-            className="break-words rounded-lg border border-border px-3 py-2 text-left text-[13px] hover:bg-muted"
-          >
-            {t.title}
-          </button>
-        ))
+        <div className="border-l-[3px] pl-2.5" style={{ borderColor: color }}>
+          {tasks.map((t) => (
+            <button
+              type="button"
+              key={t.id}
+              onClick={() => onOpenTask(t.id)}
+              className="flex min-h-11 w-full items-start gap-2.5 rounded-md px-1 py-2.5 text-left text-sm leading-normal hover:bg-card"
+            >
+              <span className="mt-0.5 flex">
+                <StatusIcon status={t.status} size={15} />
+              </span>
+              <span
+                className={`min-w-0 flex-1 break-words ${t.status === "cancelled" ? "text-muted-foreground line-through" : ""}`}
+              >
+                {t.title}
+              </span>
+              <span className="text-xs text-muted-foreground">{t.id}</span>
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );

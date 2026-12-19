@@ -62,12 +62,11 @@ export function AddMilestoneRow({
     return (
       <button
         type="button"
+        data-add-milestone
         onClick={() => setEditing(true)}
-        className="mb-8 flex w-full items-center gap-3 rounded-md px-1.5 py-2.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="flex min-h-12 w-[240px] flex-none scroll-ml-4 items-center gap-2.5 rounded-lg border border-dashed border-input px-3.5 text-left text-[13px] text-[#4a515b] hover:border-foreground hover:bg-card hover:text-foreground"
       >
-        <span className="flex w-[18px] flex-shrink-0 items-center justify-center">
-          <PlusIcon />
-        </span>
+        <PlusIcon size={15} className="flex-shrink-0" />
         マイルストーンを追加
       </button>
     );
@@ -76,11 +75,10 @@ export function AddMilestoneRow({
   return (
     <form
       onSubmit={handleSubmit}
-      className="mb-8 flex items-center gap-3 rounded-md bg-muted px-1.5 py-2.5"
+      data-add-milestone
+      className="flex min-h-12 w-[240px] flex-none scroll-ml-4 items-center gap-2.5 rounded-lg border border-foreground bg-card px-3.5"
     >
-      <span className="flex w-[18px] flex-shrink-0 items-center justify-center text-muted-foreground">
-        <PlusIcon />
-      </span>
+      <PlusIcon size={15} className="flex-shrink-0 text-[#4a515b]" />
       <input
         ref={inputRef}
         type="text"
@@ -98,8 +96,9 @@ export function AddMilestoneRow({
           }
         }}
         placeholder="マイルストーン名"
+        aria-label="マイルストーン名"
         disabled={submitting}
-        className="flex-1 border-none bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+        className="min-w-0 flex-1 border-none bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
       />
     </form>
   );

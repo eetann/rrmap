@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDragReorder } from "@/lib/reorder";
 import { type TaskView, useRoute } from "@/lib/route";
-import { useSidebarCollapse } from "@/lib/sidebar-collapse";
+import { buildMilestoneLooks, lookOf, UNASSIGNED_LOOK } from "@/lib/milestone-look";
 import { ARCHIVE_MILESTONE_ID, isArchiveMilestoneId, type Milestone } from "../milestone";
 import { sortMilestonesByOrder } from "../milestone-order";
 import { applyPartialOrder } from "../order";
@@ -10,9 +10,9 @@ import { sortTasksByOrder } from "../task-order";
 import { AddMilestoneRow } from "./components/add-milestone-row";
 import { AllTasksList } from "./components/all-tasks-list";
 import { CommitButton } from "./components/commit-button";
-import { PanelLeftIcon, SearchIcon } from "./components/icons";
+import { MenuIcon, SearchIcon } from "./components/icons";
+import { MilestoneDrawer } from "./components/milestone-drawer";
 import { MilestoneSection } from "./components/milestone-section";
-import { Sidebar } from "./components/sidebar";
 import { SidePeek, type SidePeekTarget } from "./components/side-peek";
 
 export function App() {
@@ -20,10 +20,11 @@ export function App() {
   const [milestones, setMilestones] = useState<Milestone[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  // サイドバーの＋から、ロードマップ側の入力欄を開かせるための合図
+  const [projectName, setProjectName] = useState("");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  // ドロワーの＋から、ロードマップ側の入力欄を開かせるための合図
   const [addMilestoneRequested, setAddMilestoneRequested] = useState(false);
   const { route, navigate } = useRoute();
-  const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapse();
   const debounceTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   const refresh = useCallback(() => {
@@ -46,6 +47,7 @@ export function App() {
     fetch("/api/project")
       .then((res) => res.json() as Promise<{ name: string }>)
       .then(({ name }) => {
+        setProjectName(name);
         document.title = `${name} | rrmap`;
       })
       .catch(() => {});
@@ -193,7 +195,7 @@ export function App() {
     }).catch(() => {});
   }, []);
 
-  // 一覧とサイドバーで同じ並びを共有するので、フックも1つで済ませる
+  // 列とドロワーで同じ並びを共有するので、フックも1つで済ませる
   const visibleMilestoneIds = useMemo(
     () => (milestones ?? []).filter((m) => !m.hidden).map((m) => m.id),
     [milestones],
@@ -235,9 +237,28 @@ export function App() {
     // 「すべてのタスク」から押されることもあるので、入力欄のあるビューへ連れていく
     navigate({ view: "milestones", panel: route.panel });
     setAddMilestoneRequested(true);
+    setDrawerOpen(false);
+    scrollBoardTo("[data-add-milestone]");
   }, [navigate, route.panel]);
 
   const clearAddMilestoneRequest = useCallback(() => setAddMilestoneRequested(false), []);
+
+  const jumpToMilestone = useCallback(
+    (id: string) => {
+      navigate({ view: "milestones", panel: route.panel });
+      setDrawerOpen(false);
+      scrollBoardTo(`[data-milestone-column="${id}"]`);
+    },
+    [navigate, route.panel],
+  );
+
+  const openMilestoneFromDrawer = useCallback(
+    (id: string) => {
+      setDrawerOpen(false);
+      openMilestone(id);
+    },
+    [openMilestone],
+  );
 
   const deleteTask = useCallback(
     async (id: string) => {
@@ -268,7 +289,7 @@ export function App() {
       : tasks.filter((t) => t.title.toLowerCase().includes(normalizedQuery));
   const unassignedTasks = filteredTasks.filter((t) => t.milestone === null);
   const visibleMilestones = milestones.filter((m) => !m.hidden);
-  // 空のアーカイブはサイドバーに出さない（マイルストーンの選択肢としては常に出す）
+  // 空のアーカイブはドロワーに出さない（マイルストーンの選択肢としては常に出す）
   const hiddenMilestones = milestones.filter(
     (m) =>
       m.hidden &&
@@ -290,65 +311,90 @@ export function App() {
       : null;
   }
 
-  // 画面の高さに収めて、サイドバー・一覧・詳細をそれぞれ独立してスクロールさせる
+  const looks = buildMilestoneLooks(milestones);
+  const panelLook =
+    target === null
+      ? null
+      : lookOf(looks, target.type === "task" ? target.task.milestone : target.milestone.id);
+
+  const tabClass = (active: boolean) =>
+    active
+      ? "min-h-[42px] border-b-[3px] border-foreground px-2 text-sm font-bold"
+      : "min-h-[42px] border-b-[3px] border-transparent px-2 text-sm text-muted-foreground hover:text-foreground";
+
+  // 画面の高さに収めて、一覧と詳細をそれぞれ独立してスクロールさせる
   return (
     <div className="flex h-screen overflow-hidden">
-      {!sidebarCollapsed && (
-        <Sidebar
-          visibleMilestones={visibleMilestones}
-          hiddenMilestones={hiddenMilestones}
-          tasks={tasks}
-          view={route.view}
-          onChangeView={changeView}
-          onOpenMilestone={openMilestone}
-          onAddMilestone={requestAddMilestone}
-          onToggleCollapse={toggleSidebar}
-          getReorderControls={getControls}
-        />
-      )}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* 一覧をスクロールしても使えるよう、検索と見出しはスクロール領域の外に置く */}
-        <div className="flex flex-shrink-0 items-center justify-between px-5 pt-6 pb-4 xl:px-14 xl:pt-11 xl:pb-5">
-          <div className="flex min-w-0 items-center gap-3">
-            {/* 開いているときの閉じるボタンはサイドバー側にあるので、ここは開くためだけに出す */}
-            {sidebarCollapsed && (
-              <button
-                type="button"
-                onClick={toggleSidebar}
-                aria-label="サイドバーを開く"
-                className="flex-shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <PanelLeftIcon />
-              </button>
-            )}
-            <h1 className="min-w-0 truncate text-[23px] font-bold">
-              {route.view === "all" ? "すべてのタスク" : "ロードマップ"}
-            </h1>
-          </div>
-          <div className="flex min-w-0 items-center gap-3">
+        {/* 一覧をスクロールしても使えるよう、検索と切り替えはスクロール領域の外に置く */}
+        <header className="flex-none border-b border-border bg-card">
+          <div className="flex flex-wrap items-center gap-2.5 px-4 pt-3.5 pb-1">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="マイルストーン一覧を開く"
+              title="マイルストーン一覧"
+              className="flex h-10 w-10 flex-none items-center justify-center rounded-md border border-input bg-card hover:bg-muted"
+            >
+              <MenuIcon size={18} />
+            </button>
+            <div className="mr-auto flex min-w-0 flex-col gap-0.5">
+              <span className="text-lg leading-tight font-bold">rrmap</span>
+              {projectName !== "" && (
+                <span className="truncate text-xs text-muted-foreground">{projectName}</span>
+              )}
+            </div>
             <CommitButton />
-            <div className="flex flex-shrink-0 items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-muted-foreground">
-              <SearchIcon />
+            <label className="flex min-h-10 min-w-[140px] flex-[0_1_210px] items-center gap-2 rounded-md border border-input bg-card px-3 text-muted-foreground focus-within:border-ring">
+              <SearchIcon size={15} />
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="検索"
-                className="w-[180px] border-none bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                aria-label="タスクを検索"
+                className="min-w-0 flex-1 border-none bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:outline-none"
               />
-            </div>
+            </label>
           </div>
-        </div>
+          <nav aria-label="ビュー切り替え" className="flex gap-1 px-2.5">
+            <button
+              type="button"
+              aria-pressed={route.view === "milestones"}
+              onClick={() => changeView("milestones")}
+              className={tabClass(route.view === "milestones")}
+            >
+              ロードマップ
+            </button>
+            <button
+              type="button"
+              aria-pressed={route.view === "all"}
+              onClick={() => changeView("all")}
+              className={tabClass(route.view === "all")}
+            >
+              すべてのタスク
+            </button>
+          </nav>
+        </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-3 pb-10 xl:px-14 xl:pb-16">
-          {route.view === "all" ? (
-            <AllTasksList tasks={filteredTasks} milestones={milestones} onOpenTask={openTask} />
-          ) : (
-            <>
+        {route.view === "all" ? (
+          <main className="min-h-0 flex-1 overflow-y-auto px-4 pt-4.5 pb-16">
+            <AllTasksList
+              tasks={filteredTasks}
+              milestones={milestones}
+              looks={looks}
+              onOpenTask={openTask}
+            />
+          </main>
+        ) : (
+          // マイルストーンを列にして横へ並べる。優先する列を左端に置く想定
+          <main className="min-h-0 flex-1 overflow-auto px-4 pt-4.5 pb-16">
+            <div className="flex w-max items-start gap-3.5 pr-4">
               {visibleMilestones.map((milestone) => (
                 <MilestoneSection
                   key={milestone.id}
                   milestone={milestone}
+                  look={lookOf(looks, milestone.id)}
                   tasks={filteredTasks.filter((t) => t.milestone === milestone.id)}
                   onOpenTask={openTask}
                   onOpenMilestone={openMilestone}
@@ -360,15 +406,9 @@ export function App() {
                 />
               ))}
 
-              {/* 新しいマイルストーンは並び順の末尾に来るので、押した場所のすぐ上に現れる */}
-              <AddMilestoneRow
-                onAdd={addMilestone}
-                openRequested={addMilestoneRequested}
-                onOpenHandled={clearAddMilestoneRequest}
-              />
-
               <MilestoneSection
                 milestone={null}
+                look={UNASSIGNED_LOOK}
                 tasks={unassignedTasks}
                 onOpenTask={openTask}
                 onOpenMilestone={() => {}}
@@ -377,25 +417,70 @@ export function App() {
                 onUnhideTask={unhideTask}
                 onReorderTasks={reorderTasks}
               />
-            </>
-          )}
-        </div>
+
+              {/* 新しいマイルストーンは並び順の末尾に来る。未分類の右に置いて、列の並びを乱さない */}
+              <AddMilestoneRow
+                onAdd={addMilestone}
+                openRequested={addMilestoneRequested}
+                onOpenHandled={clearAddMilestoneRequest}
+              />
+            </div>
+          </main>
+        )}
       </div>
 
-      {target && (
-        <SidePeek
-          target={target}
-          tasks={tasks}
-          milestones={milestones}
-          onClose={closePanel}
-          onTaskChange={updateTask}
-          onTaskArchive={archiveTask}
-          onTaskHiddenChange={setTaskHidden}
-          onTaskDelete={deleteTask}
-          onMilestoneChange={updateMilestone}
-          onOpenTask={openTask}
-        />
+      <MilestoneDrawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        visibleMilestones={visibleMilestones}
+        hiddenMilestones={hiddenMilestones}
+        tasks={tasks}
+        looks={looks}
+        onJumpToMilestone={jumpToMilestone}
+        onOpenMilestone={openMilestoneFromDrawer}
+        onAddMilestone={requestAddMilestone}
+        getReorderControls={getControls}
+      />
+
+      {target && panelLook && (
+        <>
+          {/* 幅が狭いときは一覧に重ねて出すので、外側を押したら閉じられるようにする */}
+          <div
+            aria-hidden="true"
+            onClick={closePanel}
+            className="fixed inset-0 z-30 bg-(--scrim) xl:hidden"
+          />
+          <SidePeek
+            target={target}
+            accentColor={panelLook.color}
+            tasks={tasks}
+            milestones={milestones}
+            looks={looks}
+            onClose={closePanel}
+            onTaskChange={updateTask}
+            onTaskArchive={archiveTask}
+            onTaskHiddenChange={setTaskHidden}
+            onTaskDelete={deleteTask}
+            onMilestoneChange={updateMilestone}
+            onOpenTask={openTask}
+          />
+        </>
       )}
     </div>
   );
+}
+
+/**
+ * ビューの切り替えやドロワーを閉じる描画が済んでから、ロードマップの列を左端へ寄せる。
+ * 列の高さはまちまちなので、縦方向は動かさない。
+ */
+function scrollBoardTo(selector: string) {
+  requestAnimationFrame(() => {
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.querySelector(selector)?.scrollIntoView({
+      behavior: reduceMotion ? "auto" : "smooth",
+      block: "nearest",
+      inline: "start",
+    });
+  });
 }

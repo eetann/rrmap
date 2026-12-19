@@ -1,10 +1,11 @@
+import type { MilestoneLook } from "@/lib/milestone-look";
 import type { ReorderControls } from "@/lib/reorder";
-import { TASK_STATUS_META } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import type { Task } from "../../task";
 import { CopyIdButton } from "./copy-id-button";
-import { ArchiveIcon, CheckIcon, EyeIcon, EyeOffIcon } from "./icons";
+import { ArchiveIcon, EyeIcon, EyeOffIcon } from "./icons";
 import { ReorderControlsGroup } from "./reorder-controls";
+import { MilestonePlate, StatusIcon } from "./status-icon";
 
 // 未分類はアーカイブへ移し、マイルストーン所属は所属を残したまま非表示にする
 export type TaskVisibilityKind = "archive" | "hide" | "unhide";
@@ -21,25 +22,29 @@ export interface TaskRowVisibilityAction {
   onClick: () => void;
 }
 
+const actionButtonClass =
+  "flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground";
+
 export function TaskRow({
   task,
   onClick,
-  milestoneLabel,
-  isChild = false,
+  milestone,
+  childColor,
   reorder,
   visibilityAction,
 }: {
   task: Task;
   onClick: () => void;
-  milestoneLabel?: string;
-  // 親タスクの直下にぶら下がる子タスクは字下げして見せる
-  isChild?: boolean;
+  // すべてのタスクの一覧でだけ、所属先を行の中に出す
+  milestone?: { look: MilestoneLook; title: string };
+  // 子タスクのときだけ渡す。親の列の色でつなぎ線を描く
+  childColor?: string;
   // 並び替えできない一覧（すべてのタスクなど）では渡さない
   reorder?: ReorderControls;
   visibilityAction?: TaskRowVisibilityAction;
 }) {
-  const meta = TASK_STATUS_META[task.status];
   const visibilityMeta = visibilityAction ? VISIBILITY_ACTION_META[visibilityAction.kind] : null;
+  const isChild = childColor !== undefined;
 
   return (
     <div
@@ -54,70 +59,68 @@ export function TaskRow({
       }}
       {...reorder?.itemProps}
       className={cn(
-        "group/task flex cursor-pointer items-center gap-3 border-b border-border px-1.5 py-3 hover:bg-muted",
-        isChild && "pl-8",
-        task.hidden && "opacity-50",
+        "group/task relative flex cursor-pointer items-start gap-2.5 border-b border-rule py-[11px] pr-2.5 pl-3 last:border-b-0 hover:bg-muted",
+        isChild && "pl-[26px]",
+        task.hidden && "opacity-55",
         reorder?.isDragging === true && "opacity-40",
-        reorder?.isOver === true && "border-b-transparent ring-2 ring-ring",
+        reorder?.isOver === true && "ring-2 ring-ring ring-inset",
       )}
     >
-      <div className="flex w-[18px] flex-shrink-0 items-center justify-center">
-        {task.status === "done" ? (
-          <span
-            className="flex h-[18px] w-[18px] items-center justify-center rounded-full"
-            style={{ background: "var(--status-done)" }}
-          >
-            <CheckIcon className="text-white" />
-          </span>
-        ) : (
-          <span className="block h-[9px] w-[9px] rounded-full" style={{ background: meta.dot }} />
-        )}
-      </div>
-      <div
-        className="min-w-0 flex-1 break-words text-sm leading-relaxed"
-        style={
-          task.status === "cancelled"
-            ? { textDecoration: "line-through", color: "var(--muted-foreground)" }
-            : undefined
-        }
+      {isChild && (
+        <span
+          aria-hidden="true"
+          className="-ml-3.5 h-[11px] w-2.5 flex-shrink-0 border-b-2 border-l-2"
+          style={{ borderColor: childColor }}
+        />
+      )}
+      <span className="mt-[3px] flex">
+        <StatusIcon status={task.status} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+        <span
+          className={cn(
+            "text-sm leading-[1.6] break-words",
+            task.status === "cancelled" && "text-muted-foreground line-through",
+          )}
+        >
+          {task.title}
+        </span>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-muted-foreground">
+          {task.id}
+          {task.hidden && <span>非表示</span>}
+          {milestone && (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <MilestonePlate
+                no={milestone.look.no}
+                bg={milestone.look.plateBg}
+                fg={milestone.look.plateFg}
+                size="sm"
+              />
+              <span className="min-w-0 truncate">{milestone.title}</span>
+            </span>
+          )}
+        </span>
+      </span>
+      {/* 列の幅が狭いので、操作は普段は隠して、ホバー・フォーカス中だけ行の右上に重ねる */}
+      <span
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+        className="absolute top-1.5 right-1.5 hidden items-center gap-0.5 rounded-md border border-border bg-card p-0.5 shadow-sm group-hover/task:flex group-focus-within/task:flex"
       >
-        {task.title}
-      </div>
-      <div className="flex flex-shrink-0 items-center gap-2">
-        {reorder && (
-          // 行のどこをクリックしても詳細が開くので、並び替えの操作はここで止める
-          <span
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
-            className="opacity-0 transition-opacity group-hover/task:opacity-100 focus-within:opacity-100"
-          >
-            <ReorderControlsGroup controls={reorder} direction="horizontal" />
-          </span>
-        )}
+        {reorder && <ReorderControlsGroup controls={reorder} direction="horizontal" />}
         {visibilityAction && visibilityMeta && (
           <button
             type="button"
             title={visibilityMeta.label}
             aria-label={visibilityMeta.label}
-            // 行のクリックで詳細が開かないよう止める
-            onClick={(e) => {
-              e.stopPropagation();
-              visibilityAction.onClick();
-            }}
-            onKeyDown={(e) => e.stopPropagation()}
-            className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity group-hover/task:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100"
+            onClick={visibilityAction.onClick}
+            className={actionButtonClass}
           >
-            <visibilityMeta.Icon size={13} />
+            <visibilityMeta.Icon size={14} />
           </button>
         )}
-        {milestoneLabel !== undefined && (
-          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-            {milestoneLabel}
-          </span>
-        )}
-        <span className="text-xs text-muted-foreground tabular-nums">{task.id}</span>
-        <CopyIdButton id={task.id} />
-      </div>
+        <CopyIdButton id={task.id} className="h-7 w-7 rounded-md" />
+      </span>
     </div>
   );
 }
