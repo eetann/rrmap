@@ -11,10 +11,12 @@ import {
 import {
   listMilestones,
   readMilestone,
+  listColumnOrder,
   reorderMilestones,
   resolveMilestonesDir,
   writeMilestone,
 } from "../milestone-store";
+import { UNASSIGNED_ORDER_ID } from "../milestone-order";
 import {
   deleteTask,
   listTasks,
@@ -221,12 +223,20 @@ apiApp.post("/api/milestones", async (c) => {
   return c.json(milestone, 201);
 });
 
-// 一覧に出ているマイルストーンの並び順を丸ごと受け取る。
+// 未分類の列も含めた並び順。未分類の位置はUNASSIGNED_ORDER_IDで表す
+apiApp.get("/api/milestones/order", async (c) => {
+  return c.json({ ids: await listColumnOrder(resolveMilestonesDir()) });
+});
+
+// 一覧に出ている列（マイルストーンと未分類）の並び順を丸ごと受け取る。
 // :id のPATCHと衝突しないよう、パスではなくメソッドで分けている
 apiApp.put("/api/milestones/order", async (c) => {
   const body = await c.req.json();
-  if (!Array.isArray(body.ids) || !body.ids.every((id: unknown) => isMilestoneId(id))) {
-    return c.json({ error: "ids must be an array of milestone ids" }, 400);
+  if (
+    !Array.isArray(body.ids) ||
+    !body.ids.every((id: unknown) => isMilestoneId(id) || id === UNASSIGNED_ORDER_ID)
+  ) {
+    return c.json({ error: "ids must be an array of milestone ids or UNASSIGNED" }, 400);
   }
 
   const milestones = await reorderMilestones(resolveMilestonesDir(), body.ids);

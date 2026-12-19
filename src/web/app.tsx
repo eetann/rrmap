@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDragReorder } from "@/lib/reorder";
 import { type TaskView, useRoute } from "@/lib/route";
+import { buildVisibleColumns } from "@/lib/columns";
 import { buildMilestoneLooks, lookOf, UNASSIGNED_LOOK } from "@/lib/milestone-look";
-import { ARCHIVE_MILESTONE_ID, isArchiveMilestoneId, type Milestone } from "../milestone";
-import { sortMilestonesByOrder } from "../milestone-order";
+import { ARCHIVE_MILESTONE_ID, type Milestone } from "../milestone";
+import { sortMilestonesByOrder, UNASSIGNED_ORDER_ID } from "../milestone-order";
 import { applyPartialOrder } from "../order";
 import { isHideableTaskStatus, type Task } from "../task";
 import { sortTasksByOrder } from "../task-order";
@@ -18,6 +19,8 @@ import { SidePeek, type SidePeekTarget } from "./components/side-peek";
 export function App() {
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [milestones, setMilestones] = useState<Milestone[] | null>(null);
+  // 未分類の列の位置も含めた並び。order.jsonの中身をサーバーで整えたもの
+  const [columnOrder, setColumnOrder] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [projectName, setProjectName] = useState("");
@@ -31,10 +34,12 @@ export function App() {
     Promise.all([
       fetch("/api/tasks").then((res) => res.json() as Promise<Task[]>),
       fetch("/api/milestones").then((res) => res.json() as Promise<Milestone[]>),
+      fetch("/api/milestones/order").then((res) => res.json() as Promise<{ ids: string[] }>),
     ])
-      .then(([fetchedTasks, fetchedMilestones]) => {
+      .then(([fetchedTasks, fetchedMilestones, fetchedOrder]) => {
         setTasks(fetchedTasks);
         setMilestones(fetchedMilestones);
+        setColumnOrder(fetchedOrder.ids);
       })
       .catch((err) => setError(String(err)));
   }, []);
@@ -161,20 +166,20 @@ export function App() {
     [schedulePatch],
   );
 
-  const reorderMilestones = useCallback((reorderedIds: string[]) => {
-    setMilestones((prev) => {
-      if (!prev) {
-        return prev;
-      }
-      const fullIds = prev.filter((m) => !isArchiveMilestoneId(m.id)).map((m) => m.id);
-      return sortMilestonesByOrder(prev, applyPartialOrder(fullIds, reorderedIds));
-    });
-    fetch("/api/milestones/order", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ids: reorderedIds }),
-    }).catch(() => {});
-  }, []);
+  // 未分類の列もUNASSIGNED_ORDER_IDとして混ぜて並べ替える
+  const reorderMilestones = useCallback(
+    (reorderedIds: string[]) => {
+      const nextOrder = applyPartialOrder(columnOrder, reorderedIds);
+      setColumnOrder(nextOrder);
+      setMilestones((prev) => (prev ? sortMilestonesByOrder(prev, nextOrder) : prev));
+      fetch("/api/milestones/order", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: reorderedIds }),
+      }).catch(() => {});
+    },
+    [columnOrder],
+  );
 
   const reorderTasks = useCallback((reorderedIds: string[]) => {
     setTasks((prev) =>
@@ -196,11 +201,11 @@ export function App() {
   }, []);
 
   // 列とドロワーで同じ並びを共有するので、フックも1つで済ませる
-  const visibleMilestoneIds = useMemo(
-    () => (milestones ?? []).filter((m) => !m.hidden).map((m) => m.id),
-    [milestones],
+  const visibleColumnIds = useMemo(
+    () => buildVisibleColumns(columnOrder, milestones ?? []),
+    [columnOrder, milestones],
   );
-  const { getControls } = useDragReorder(visibleMilestoneIds, reorderMilestones);
+  const { getControls } = useDragReorder(visibleColumnIds, reorderMilestones);
 
   const addTask = useCallback(async (milestoneId: string | null, title: string) => {
     const res = await fetch("/api/tasks", {
@@ -288,7 +293,7 @@ export function App() {
       ? tasks
       : tasks.filter((t) => t.title.toLowerCase().includes(normalizedQuery));
   const unassignedTasks = filteredTasks.filter((t) => t.milestone === null);
-  const visibleMilestones = milestones.filter((m) => !m.hidden);
+  const milestoneById = new Map(milestones.map((m) => [m.id, m]));
   // 空のアーカイブはドロワーに出さない（マイルストーンの選択肢としては常に出す）
   const hiddenMilestones = milestones.filter(
     (m) =>
@@ -390,35 +395,46 @@ export function App() {
           // マイルストーンを列にして横へ並べる。優先する列を左端に置く想定
           <main className="min-h-0 flex-1 overflow-auto px-4 pt-4.5 pb-16">
             <div className="flex w-max items-start gap-3.5 pr-4">
-              {visibleMilestones.map((milestone) => (
-                <MilestoneSection
-                  key={milestone.id}
-                  milestone={milestone}
-                  look={lookOf(looks, milestone.id)}
-                  tasks={filteredTasks.filter((t) => t.milestone === milestone.id)}
-                  onOpenTask={openTask}
-                  onOpenMilestone={openMilestone}
-                  onAddTask={(title) => addTask(milestone.id, title)}
-                  onHideTasks={hideTasks}
-                  onUnhideTask={unhideTask}
-                  onReorderTasks={reorderTasks}
-                  reorder={getControls(milestone.id)}
-                />
-              ))}
+              {visibleColumnIds.map((columnId) => {
+                if (columnId === UNASSIGNED_ORDER_ID) {
+                  return (
+                    <MilestoneSection
+                      key={columnId}
+                      milestone={null}
+                      look={UNASSIGNED_LOOK}
+                      tasks={unassignedTasks}
+                      onOpenTask={openTask}
+                      onOpenMilestone={() => {}}
+                      onAddTask={(title) => addTask(null, title)}
+                      onHideTasks={archiveTasks}
+                      onUnhideTask={unhideTask}
+                      onReorderTasks={reorderTasks}
+                      reorder={getControls(columnId)}
+                    />
+                  );
+                }
+                const milestone = milestoneById.get(columnId);
+                if (!milestone) {
+                  return null;
+                }
+                return (
+                  <MilestoneSection
+                    key={columnId}
+                    milestone={milestone}
+                    look={lookOf(looks, milestone.id)}
+                    tasks={filteredTasks.filter((t) => t.milestone === milestone.id)}
+                    onOpenTask={openTask}
+                    onOpenMilestone={openMilestone}
+                    onAddTask={(title) => addTask(milestone.id, title)}
+                    onHideTasks={hideTasks}
+                    onUnhideTask={unhideTask}
+                    onReorderTasks={reorderTasks}
+                    reorder={getControls(columnId)}
+                  />
+                );
+              })}
 
-              <MilestoneSection
-                milestone={null}
-                look={UNASSIGNED_LOOK}
-                tasks={unassignedTasks}
-                onOpenTask={openTask}
-                onOpenMilestone={() => {}}
-                onAddTask={(title) => addTask(null, title)}
-                onHideTasks={archiveTasks}
-                onUnhideTask={unhideTask}
-                onReorderTasks={reorderTasks}
-              />
-
-              {/* 新しいマイルストーンは並び順の末尾に来る。未分類の右に置いて、列の並びを乱さない */}
+              {/* 新しいマイルストーンは右端の列として加わるので、追加はいちばん右に置く */}
               <AddMilestoneRow
                 onAdd={addMilestone}
                 openRequested={addMilestoneRequested}
@@ -432,7 +448,13 @@ export function App() {
       <MilestoneDrawer
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
-        visibleMilestones={visibleMilestones}
+        columns={visibleColumnIds.flatMap((id): { id: string; milestone: Milestone | null }[] => {
+          if (id === UNASSIGNED_ORDER_ID) {
+            return [{ id, milestone: null }];
+          }
+          const milestone = milestoneById.get(id);
+          return milestone ? [{ id, milestone }] : [];
+        })}
         hiddenMilestones={hiddenMilestones}
         tasks={tasks}
         looks={looks}

@@ -3,7 +3,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ARCHIVE_MILESTONE_ID, createArchiveMilestone } from "./milestone";
+import { UNASSIGNED_ORDER_ID } from "./milestone-order";
 import {
+  listColumnOrder,
   listMilestones,
   readMilestone,
   readMilestoneOrder,
@@ -170,6 +172,38 @@ describe("milestone-store", () => {
 
     await reorderMilestones(milestonesDir, [ARCHIVE_MILESTONE_ID, "MILESTONE-0001"]);
     expect(await readMilestoneOrder(milestonesDir)).toEqual(["MILESTONE-0001"]);
+  });
+
+  test("reorderMilestones saves where the unassigned column was moved to", async () => {
+    await seed(["MILESTONE-0001", "MILESTONE-0002"]);
+
+    await reorderMilestones(milestonesDir, [
+      "MILESTONE-0001",
+      UNASSIGNED_ORDER_ID,
+      "MILESTONE-0002",
+    ]);
+    expect(await readMilestoneOrder(milestonesDir)).toEqual([
+      "MILESTONE-0001",
+      UNASSIGNED_ORDER_ID,
+      "MILESTONE-0002",
+    ]);
+    expect(await listColumnOrder(milestonesDir)).toEqual([
+      "MILESTONE-0001",
+      UNASSIGNED_ORDER_ID,
+      "MILESTONE-0002",
+    ]);
+  });
+
+  test("reorderMilestones drops the marker when the unassigned column is moved back to the end", async () => {
+    await seed(["MILESTONE-0001", "MILESTONE-0002"]);
+    await writeMilestoneOrder(milestonesDir, [UNASSIGNED_ORDER_ID]);
+
+    await reorderMilestones(milestonesDir, [
+      "MILESTONE-0001",
+      "MILESTONE-0002",
+      UNASSIGNED_ORDER_ID,
+    ]);
+    expect(await readMilestoneOrder(milestonesDir)).toEqual(["MILESTONE-0001", "MILESTONE-0002"]);
   });
 
   test("readMilestoneOrder returns an empty order when order.json doesn't exist", async () => {

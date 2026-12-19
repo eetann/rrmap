@@ -9,7 +9,7 @@ import {
   parseMilestone,
   stringifyMilestone,
 } from "./milestone";
-import { sortMilestonesByOrder } from "./milestone-order";
+import { buildColumnOrder, sortMilestonesByOrder, UNASSIGNED_ORDER_ID } from "./milestone-order";
 import { applyPartialOrder, ORDER_FILE_NAME, parseOrder, stringifyOrder } from "./order";
 
 export function resolveMilestonesDir(baseDir: string = process.cwd()): string {
@@ -75,7 +75,19 @@ export async function listMilestones(milestonesDir: string): Promise<Milestone[]
 }
 
 /**
- * 一覧に出ているマイルストーンだけを並び替えた結果を受け取り、order.jsonへ保存する。
+ * 未分類の列（UNASSIGNED_ORDER_ID）も含めた、Web UIの列の並びを返す。
+ */
+export async function listColumnOrder(milestonesDir: string): Promise<string[]> {
+  const [milestones, order] = await Promise.all([
+    listMilestones(milestonesDir),
+    readMilestoneOrder(milestonesDir),
+  ]);
+  return buildColumnOrder(milestones, order);
+}
+
+/**
+ * 一覧に出ている列だけを並び替えた結果を受け取り、order.jsonへ保存する。
+ * 未分類の列はUNASSIGNED_ORDER_IDとして混ぜて渡せる。
  * 渡されなかったマイルストーン（非表示のものなど）の位置は動かさない。
  */
 export async function reorderMilestones(
@@ -83,10 +95,13 @@ export async function reorderMilestones(
   reorderedIds: string[],
 ): Promise<Milestone[]> {
   const milestones = await listMilestones(milestonesDir);
-  const fullIds = milestones
-    .filter((milestone) => !isArchiveMilestoneId(milestone.id))
-    .map((milestone) => milestone.id);
+  const fullIds = buildColumnOrder(milestones, await readMilestoneOrder(milestonesDir));
   const nextOrder = applyPartialOrder(fullIds, reorderedIds);
+  // 末尾の印は「未分類は最後」という既定と同じ意味なので残さない。
+  // 残すと、後から作ったマイルストーンが未分類の右に並んでしまう
+  if (nextOrder.at(-1) === UNASSIGNED_ORDER_ID) {
+    nextOrder.pop();
+  }
   await writeMilestoneOrder(milestonesDir, nextOrder);
   return sortMilestonesByOrder(milestones, nextOrder);
 }

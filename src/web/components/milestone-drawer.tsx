@@ -1,4 +1,4 @@
-import { lookOf, type MilestoneLook } from "@/lib/milestone-look";
+import { lookOf, type MilestoneLook, UNASSIGNED_LOOK } from "@/lib/milestone-look";
 import type { ReorderControls } from "@/lib/reorder";
 import { cn } from "@/lib/utils";
 import { isArchiveMilestoneId, type Milestone } from "../../milestone";
@@ -18,7 +18,8 @@ import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from ".
 const moveButtonClass =
   "flex h-[30px] w-9 items-center justify-center rounded-[5px] border border-input bg-card hover:bg-muted disabled:pointer-events-none disabled:opacity-30";
 
-function VisibleMilestoneRow({
+/** 列1本ぶんの行。milestoneがnullなら未分類の列 */
+function ColumnRow({
   milestone,
   look,
   doneCount,
@@ -26,13 +27,14 @@ function VisibleMilestoneRow({
   reorder,
   onJump,
 }: {
-  milestone: Milestone;
+  milestone: Milestone | null;
   look: MilestoneLook;
   doneCount: number;
   totalCount: number;
   reorder: ReorderControls;
   onJump: () => void;
 }) {
+  const title = milestone?.title ?? "未分類";
   return (
     <div
       {...reorder.itemProps}
@@ -57,24 +59,26 @@ function VisibleMilestoneRow({
       >
         <span className="flex items-start gap-2.5">
           <MilestonePlate no={look.no} bg={look.plateBg} fg={look.plateFg} size="sm" />
-          <span className="min-w-0 text-[15px] leading-[1.45] font-bold break-words">
-            {milestone.title}
-          </span>
+          <span className="min-w-0 text-[15px] leading-[1.45] font-bold break-words">{title}</span>
         </span>
-        <span className="flex items-center gap-2.5 pl-[34px] text-xs text-[#4a515b]">
-          <span>{milestone.status}</span>
-          <span className="flex h-[5px] max-w-[140px] flex-1 overflow-hidden rounded-full bg-border">
-            <span
-              style={{
-                width: totalCount === 0 ? 0 : `${(doneCount / totalCount) * 100}%`,
-                background: look.color,
-              }}
-            />
+        {milestone === null ? (
+          <span className="pl-[34px] text-xs text-[#4a515b]">{totalCount}件</span>
+        ) : (
+          <span className="flex items-center gap-2.5 pl-[34px] text-xs text-[#4a515b]">
+            <span>{milestone.status}</span>
+            <span className="flex h-[5px] max-w-[140px] flex-1 overflow-hidden rounded-full bg-border">
+              <span
+                style={{
+                  width: totalCount === 0 ? 0 : `${(doneCount / totalCount) * 100}%`,
+                  background: look.color,
+                }}
+              />
+            </span>
+            <span>
+              {doneCount}/{totalCount}
+            </span>
           </span>
-          <span>
-            {doneCount}/{totalCount}
-          </span>
-        </span>
+        )}
       </button>
       {/* ドラッグできないときの代わり。ホバー中かフォーカスが行の中にあるときだけ出す */}
       <span className="hidden flex-col gap-0.5 group-hover/row:flex group-focus-within/row:flex">
@@ -82,7 +86,7 @@ function VisibleMilestoneRow({
           type="button"
           onClick={reorder.onMoveUp}
           disabled={!reorder.canMoveUp}
-          aria-label={`${milestone.title}を上へ移動`}
+          aria-label={`${title}を上へ移動`}
           title="上へ移動"
           className={moveButtonClass}
         >
@@ -92,7 +96,7 @@ function VisibleMilestoneRow({
           type="button"
           onClick={reorder.onMoveDown}
           disabled={!reorder.canMoveDown}
-          aria-label={`${milestone.title}を下へ移動`}
+          aria-label={`${title}を下へ移動`}
           title="下へ移動"
           className={moveButtonClass}
         >
@@ -106,7 +110,7 @@ function VisibleMilestoneRow({
 export function MilestoneDrawer({
   open,
   onOpenChange,
-  visibleMilestones,
+  columns,
   hiddenMilestones,
   tasks,
   looks,
@@ -117,7 +121,8 @@ export function MilestoneDrawer({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  visibleMilestones: Milestone[];
+  // ロードマップの列と同じ並び。未分類の列はmilestoneがnull
+  columns: { id: string; milestone: Milestone | null }[];
   hiddenMilestones: Milestone[];
   tasks: Task[];
   looks: Map<string, MilestoneLook>;
@@ -162,21 +167,23 @@ export function MilestoneDrawer({
 
         <div className="min-h-0 flex-1 overflow-y-auto pb-7">
           <div className="flex flex-col border-t border-rule">
-            {visibleMilestones.map((milestone) => {
-              const { done, total } = countOf(milestone.id);
+            {columns.map(({ id, milestone }) => {
+              const { done, total } = milestone
+                ? countOf(milestone.id)
+                : { done: 0, total: tasks.filter((t) => t.milestone === null).length };
               return (
-                <VisibleMilestoneRow
-                  key={milestone.id}
+                <ColumnRow
+                  key={id}
                   milestone={milestone}
-                  look={lookOf(looks, milestone.id)}
+                  look={milestone ? lookOf(looks, milestone.id) : UNASSIGNED_LOOK}
                   doneCount={done}
                   totalCount={total}
-                  reorder={getReorderControls(milestone.id)}
-                  onJump={() => onJumpToMilestone(milestone.id)}
+                  reorder={getReorderControls(id)}
+                  onJump={() => onJumpToMilestone(id)}
                 />
               );
             })}
-            {visibleMilestones.length === 0 && (
+            {columns.length <= 1 && (
               <p className="px-6 py-4 text-[13px] text-muted-foreground">
                 マイルストーンはまだありません。＋から追加できます。
               </p>

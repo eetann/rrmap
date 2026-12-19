@@ -4,6 +4,7 @@ import type { MilestoneLook } from "@/lib/milestone-look";
 import { type ReorderControls, useDragReorder } from "@/lib/reorder";
 import { buildTaskTree } from "@/lib/task-tree";
 import type { Milestone } from "../../milestone";
+import { UNASSIGNED_ORDER_ID } from "../../milestone-order";
 import { isHideableTaskStatus, type Task } from "../../task";
 import { AddTaskRow } from "./add-task-row";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -198,7 +199,6 @@ export function MilestoneSection({
   onHideTasks: (ids: string[]) => void;
   onUnhideTask: (id: string) => void;
   onReorderTasks: (ids: string[]) => void;
-  // 未分類の列は並び替えの対象外なので、そのときだけ渡さない
   reorder?: ReorderControls;
 }) {
   const [showHidden, setShowHidden] = useState(false);
@@ -269,7 +269,7 @@ export function MilestoneSection({
   return (
     <>
       <section
-        data-milestone-column={milestone?.id ?? "unassigned"}
+        data-milestone-column={milestone?.id ?? UNASSIGNED_ORDER_ID}
         aria-label={title}
         className="flex w-[320px] flex-none scroll-ml-4 flex-col"
       >
