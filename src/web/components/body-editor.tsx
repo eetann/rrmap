@@ -13,7 +13,7 @@ export type BodyEditorHandle = {
 };
 
 const PROSE_CLASS =
-  "prose prose-sm max-w-none min-h-[170px] text-[13.5px] font-mono leading-relaxed text-foreground outline-none prose-headings:text-foreground prose-strong:text-foreground prose-code:text-foreground prose-code:before:content-none prose-code:after:content-none prose-pre:border prose-pre:border-border prose-pre:bg-muted prose-pre:text-foreground [&>:first-child]:mt-0 [&>:last-child]:mb-0 dark:prose-invert";
+  "prose prose-sm max-w-none min-h-[170px] text-[13.5px] font-mono leading-relaxed text-foreground outline-none prose-headings:text-foreground prose-strong:font-bold prose-strong:text-foreground prose-code:text-foreground prose-code:before:content-none prose-code:after:content-none [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-normal [&_blockquote_p]:before:content-none [&_blockquote_p]:after:content-none prose-pre:border prose-pre:border-border prose-pre:bg-muted prose-pre:text-foreground [&>:first-child]:mt-0 [&>:last-child]:mb-0 dark:prose-invert";
 
 // 本文をMarkdownのまま見せつつその場で編集できるエディタ。
 // 表示と編集で見た目が切り替わらないので、読んでいた箇所を見失わずに書き足せる。

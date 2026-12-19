@@ -8,6 +8,7 @@ import { HardBreak } from "@tiptap/extension-hard-break";
 import { ListItem, TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import { MarkdownManager } from "@tiptap/markdown";
+import { Selection } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 
 // 本文はファイルに保存されるMarkdownが正なので、Markdownで表せない装飾（下線など）は使わせない
@@ -22,7 +23,7 @@ export function createBodyExtensions(): AnyExtension[] {
     // 改行1つで<br>にする（createMarkdownManagerのbreaks）のは、これまでの表示（remark-breaks）と
     // 見た目を揃えるため。書き出しも既定の行末スペース2つではなく改行だけにして、余計な空白を残さない
     HardBreak.extend({ renderMarkdown: () => "\n" }),
-    TextareaLikeEnter,
+    SplitLineOnEnter,
     // 既定の描画だとリスト項目内の2行目以降のインデントが消える。Markdownとしては同じ意味になるが、
     // 手で書いた本文に差分が出てしまうので、続きの行も項目の位置に揃える
     ListItem.extend({
@@ -95,11 +96,13 @@ export function serializeBody(manager: MarkdownManager, doc: JSONContent): strin
   return manager.serialize(doc).replace(/^\n+/, "").replace(/\n+$/, "");
 }
 
-// 本文は改行1つを<br>として読み込む（remark-breaksと同じ）ので、Enterもテキストエリアで書いていたときと
-// 同じ感覚にする。段落内のEnterは改行1つ、空の行でもう一度Enterを押すと空行（段落の区切り）になる。
-// リスト項目内では通常どおり項目を分けるが、隣の<br>は消す。残すと新しい項目の頭に空行が見えてしまう
-const TextareaLikeEnter = Extension.create({
-  name: "textareaLikeEnter",
+// 本文は改行1つを<br>として読み込む（remark-breaksと同じ）ので、既存の本文の段落は<br>で区切られた
+// 複数行になっていることが多い。そのまま行末・行頭でEnterを押すと、分けた段落の端に<br>が残り、
+// 入力ルール（`- `でリストなど）も段落の先頭ではなくなって効かない。
+// そこで<br>を段落の区切りに置き換え、普通のエディタと同じく空の行を1つ足してそこにカーソルを置く。
+// 段落内で改行だけしたいときはShift+Enter
+const SplitLineOnEnter = Extension.create({
+  name: "splitLineOnEnter",
   // リスト項目の分割などのEnterより先に処理する
   priority: 1000,
   addKeyboardShortcuts() {
@@ -112,21 +115,6 @@ const TextareaLikeEnter = Extension.create({
         const { $from } = selection;
         const before = $from.nodeBefore?.type.name === "hardBreak";
         const after = $from.nodeAfter?.type.name === "hardBreak";
-        const inListItem = ["listItem", "taskItem"].includes($from.node(-1).type.name);
-
-        if (!inListItem) {
-          if (!before) {
-            // 空の段落は通常どおり（次の段落を作る）
-            return $from.parent.content.size === 0 ? false : editor.commands.setHardBreak();
-          }
-          // 空の行でのEnter。行の<br>を段落の区切りに置き換える
-          return editor
-            .chain()
-            .deleteRange({ from: $from.pos - 1, to: $from.pos })
-            .splitBlock()
-            .run();
-        }
-
         if (!before && !after) {
           return false;
         }
@@ -134,8 +122,20 @@ const TextareaLikeEnter = Extension.create({
           from: before ? $from.pos - 1 : $from.pos,
           to: after ? $from.pos + 1 : $from.pos,
         });
-        // <br>は消えたので、ここでの再入では何もせず通常のEnter（項目の分割）に進む
-        return editor.commands.keyboardShortcut("Enter");
+        // <br>は消えたので、ここでの再入では何もせず通常のEnter（段落・リスト項目の分割）に進む。
+        // 1回目で<br>の位置が区切りになり、2回目で後ろの行の手前に空の行ができる
+        editor.commands.keyboardShortcut("Enter");
+        editor.commands.keyboardShortcut("Enter");
+        if (before && !after) {
+          // 行頭でのEnterは、行を下に押し出してカーソルはその行に残る
+          return true;
+        }
+        // 行末でのEnterは、新しくできた空の行へカーソルを移す
+        return editor.commands.command(({ tr }) => {
+          const $cursor = tr.doc.resolve(tr.selection.from);
+          tr.setSelection(Selection.near(tr.doc.resolve($cursor.before()), -1));
+          return true;
+        });
       },
     };
   },
