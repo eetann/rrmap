@@ -1,4 +1,7 @@
 {
+  "attribution": {
+    "sessionUrl": false
+  },
   "permissions": {
     "allow": ["Bash(bun run lint*)", "Bash(bun run format*)"]
   },
